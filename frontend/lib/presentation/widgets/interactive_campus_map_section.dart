@@ -119,6 +119,11 @@ class _InteractiveCampusMapSectionState
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _chipsScrollController = ScrollController();
 
+  // Estado de visibilidad de las flechas que revelan filtros fuera del area visible
+  bool _chipsPuedeIzquierda = false;
+  bool _chipsPuedeDerecha = false;
+  bool _flechasChipsProgramadas = false;
+
   @override
   void initState() {
     super.initState();
@@ -126,11 +131,13 @@ class _InteractiveCampusMapSectionState
     _inicializarRutaPorDefecto(_idCampusMapa);
     _iniciarDeteccionUbicacionAutomatica();
     _zoomController.addListener(_actualizarEscalaZoom);
+    _chipsScrollController.addListener(_programarActualizacionFlechasChips);
   }
 
   @override
   void dispose() {
     _zoomController.removeListener(_actualizarEscalaZoom);
+    _chipsScrollController.removeListener(_programarActualizacionFlechasChips);
     _gpsSubscription?.cancel();
     _geolocationService.detenerSeguimiento();
     _pictureBase?.dispose();
@@ -2363,8 +2370,11 @@ class _InteractiveCampusMapSectionState
         ? AppColors.darkBorder
         : const Color(0xFFDADCE0);
 
-    return SizedBox(
-      height: 36,
+    final Widget listaChips = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        _programarActualizacionFlechasChips();
+        return false;
+      },
       child: ListView.separated(
         controller: _chipsScrollController,
         scrollDirection: Axis.horizontal,
@@ -2428,6 +2438,104 @@ class _InteractiveCampusMapSectionState
             ),
           );
         },
+      ),
+    );
+
+    return SizedBox(
+      height: 36,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          if (_chipsPuedeIzquierda)
+            _buildChipsScrollButton(
+              key: const ValueKey<String>('chipsScrollIzquierda'),
+              icono: Icons.chevron_left,
+              isDark: isDark,
+              onTap: () => _desplazarChips(-1),
+            ),
+          Expanded(child: listaChips),
+          if (_chipsPuedeDerecha)
+            _buildChipsScrollButton(
+              key: const ValueKey<String>('chipsScrollDerecha'),
+              icono: Icons.chevron_right,
+              isDark: isDark,
+              onTap: () => _desplazarChips(1),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // Programa una unica actualizacion de las flechas de filtros tras el siguiente cuadro
+  void _programarActualizacionFlechasChips() {
+    if (_flechasChipsProgramadas) return;
+    _flechasChipsProgramadas = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _flechasChipsProgramadas = false;
+      _actualizarFlechasChips();
+    });
+  }
+
+  // Recalcula si existen filtros ocultos a la izquierda o derecha del area visible
+  void _actualizarFlechasChips() {
+    if (!mounted || !_chipsScrollController.hasClients) return;
+    final ScrollPosition posicion = _chipsScrollController.position;
+    final bool izquierda = posicion.pixels > 0.5;
+    final bool derecha =
+        posicion.maxScrollExtent > 0.5 &&
+        posicion.pixels < posicion.maxScrollExtent - 0.5;
+    if (izquierda != _chipsPuedeIzquierda || derecha != _chipsPuedeDerecha) {
+      setState(() {
+        _chipsPuedeIzquierda = izquierda;
+        _chipsPuedeDerecha = derecha;
+      });
+    }
+  }
+
+  // Desplaza la barra de filtros un tramo para exponer los chips ocultos
+  void _desplazarChips(double direccion) {
+    if (!_chipsScrollController.hasClients) return;
+    final ScrollPosition posicion = _chipsScrollController.position;
+    final double destino = (posicion.pixels + direccion * 200).clamp(
+      0.0,
+      posicion.maxScrollExtent,
+    );
+    _chipsScrollController.animateTo(
+      destino,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  // Boton circular que indica que hay filtros fuera del area visible
+  Widget _buildChipsScrollButton({
+    required Key key,
+    required IconData icono,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final Color fondo = isDark ? AppColors.darkSurface : Colors.white;
+    final Color borde = isDark
+        ? AppColors.darkBorder
+        : const Color(0xFFDADCE0);
+    final Color colorIcono = isDark
+        ? AppColors.darkTextPrimary
+        : const Color(0xFF3C4043);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Material(
+        key: key,
+        color: fondo,
+        shape: CircleBorder(side: BorderSide(color: borde)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(icono, size: 18, color: colorIcono),
+          ),
+        ),
       ),
     );
   }

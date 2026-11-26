@@ -682,4 +682,69 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'B-02 permite acceder con flechas a los filtros recortados en ventana pequena',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(760, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey<String>('chipsScrollDerecha')),
+        findsOneWidget,
+      );
+
+      // Recorre la barra con la flecha hasta exponer el ultimo filtro
+      for (int i = 0; i < 8; i++) {
+        final Finder flechaDerecha = find.byKey(
+          const ValueKey<String>('chipsScrollDerecha'),
+        );
+        if (flechaDerecha.evaluate().isEmpty) {
+          break;
+        }
+        await tester.tap(flechaDerecha);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 320));
+        await tester.pump();
+      }
+
+      expect(find.text('Otros'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey<String>('chipsScrollIzquierda')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'B-02 la landing page no desborda en ventana pequena de escritorio',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(820, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const EsimmaApp());
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.text('TU RESUMEN DE HOY EN LA UAA'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
