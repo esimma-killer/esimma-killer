@@ -2,6 +2,7 @@ import 'package:esimma_frontend/core/services/geolocation_service.dart';
 import 'package:esimma_frontend/data/repositories/portal_repository.dart';
 import 'package:esimma_frontend/domain/entities/portal_models.dart';
 import 'package:esimma_frontend/main.dart';
+import 'package:esimma_frontend/presentation/widgets/building_info_sheet.dart';
 import 'package:esimma_frontend/presentation/widgets/interactive_campus_map_section.dart';
 import 'package:esimma_frontend/presentation/widgets/university_activities_section.dart';
 import 'package:flutter/material.dart';
@@ -525,6 +526,111 @@ void main() {
       expect(ruta.distanciaMetros, lessThan(60));
       expect(ids.first, 'CEN-B-110');
       expect(ids.last, 'CEN-B-112');
+    },
+  );
+
+  testWidgets(
+    'A-04 muestra la ficha de informacion del edificio en pantallas pequenas',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final EdificioMapaUaa biblioteca = const PortalRepository()
+          .obtenerEdificiosMapa(idCampus: 1)
+          .firstWhere((EdificioMapaUaa e) => e.idNodo == 'CEN-B-65');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BuildingInfoSheet(edificio: biblioteca),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('EDIF 65'), findsOneWidget);
+      expect(find.text(biblioteca.nombre), findsWidgets);
+      expect(find.text(biblioteca.zona), findsOneWidget);
+      expect(find.text('Tramites y servicios'), findsOneWidget);
+      expect(find.text(biblioteca.salonesReferencia), findsOneWidget);
+      expect(find.text('Horario de atencion'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A-04 abre la informacion con pulsacion prolongada sin alterar la navegacion',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      String textoBusqueda() => tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!
+          .text;
+      expect(textoBusqueda(), isEmpty);
+
+      // Reconstruye la coordenada global del Edificio 65 usando el encuadre real
+      final Finder visor = find.byType(InteractiveViewer);
+      final Offset visorOrigen = tester.getTopLeft(visor);
+      final Size visorTamano = tester.getSize(visor);
+      const double aspecto = 1692.0 / 1650.0;
+      double imgW = visorTamano.width;
+      double imgH = visorTamano.width / aspecto;
+      if (imgH > visorTamano.height) {
+        imgH = visorTamano.height;
+        imgW = visorTamano.height * aspecto;
+      }
+      final double offsetX = (visorTamano.width - imgW) / 2.0;
+      final double offsetY = (visorTamano.height - imgH) / 2.0;
+
+      final EdificioMapaUaa biblioteca = const PortalRepository()
+          .obtenerEdificiosMapa(idCampus: 1)
+          .firstWhere((EdificioMapaUaa e) => e.idNodo == 'CEN-B-65');
+      final double localX = offsetX + biblioteca.posX * imgW;
+      final double localY = offsetY + biblioteca.posY * imgH;
+
+      final Matrix4 matriz = tester
+          .widget<InteractiveViewer>(visor)
+          .transformationController!
+          .value;
+      final double destinoX =
+          matriz.storage[0] * localX +
+          matriz.storage[4] * localY +
+          matriz.storage[12];
+      final double destinoY =
+          matriz.storage[1] * localX +
+          matriz.storage[5] * localY +
+          matriz.storage[13];
+
+      await tester.longPressAt(
+        visorOrigen + Offset(destinoX, destinoY),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(BuildingInfoSheet), findsOneWidget);
+      expect(find.text('EDIF 65'), findsOneWidget);
+      // La pulsacion prolongada no debe seleccionar destino ni mostrar ruta
+      expect(textoBusqueda(), isEmpty);
+      expect(tester.takeException(), isNull);
     },
   );
 }

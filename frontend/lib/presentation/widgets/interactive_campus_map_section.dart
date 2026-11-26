@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/repositories/campus_vector_layers.dart';
 import '../../data/repositories/portal_repository.dart';
 import '../../domain/entities/portal_models.dart';
+import 'building_info_sheet.dart';
 
 // Edificios con contorno recto propio para conservar sus formas reales
 const Set<String> _idsContornoRecto = <String>{
@@ -786,6 +787,41 @@ class _InteractiveCampusMapSectionState
       final RutaPeatonalUaa nuevaRuta = _obtenerRutaActiva();
       _enfocarRutaEnCamara(nuevaRuta);
     }
+  }
+
+  // Muestra la informacion de un edificio sin modificar origen, destino ni ruta activa
+  void _mostrarInformacionEdificio(EdificioMapaUaa edificio) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
+            ),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                4,
+                20,
+                24 + MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: BuildingInfoSheet(
+                    edificio: edificio,
+                    onCerrar: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // Solicita o refresca la ubicacion GPS real del usuario y centra el encuadre del mapa
@@ -3271,6 +3307,16 @@ class _InteractiveCampusMapSectionState
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onLongPressStart: (LongPressStartDetails details) {
+              final EdificioMapaUaa? edificio =
+                  _detectarEdificioEnCoordenada(
+                    details.localPosition,
+                    edificiosCampus,
+                  );
+              if (edificio != null) {
+                _mostrarInformacionEdificio(edificio);
+              }
+            },
             onTapUp: (TapUpDetails details) {
               if (_mostrarSugerencias) {
                 setState(() {
