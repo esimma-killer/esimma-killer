@@ -50,6 +50,7 @@ class _InteractiveCampusMapSectionState
   String _categoriaFiltroActiva = '';
   bool _mostrarSugerencias = false;
   bool _mostrarPanelRutas = false;
+  bool _panelRutasCerradoPorUsuario = false;
   bool _modoVectorialEstilizado = true;
   bool _zoomInicialAplicado = false;
 
@@ -83,7 +84,13 @@ class _InteractiveCampusMapSectionState
   double _progresoRecorridoUsuario = 0.0;
   PuntoMapaUaa? _posicionUsuarioEnVivo;
   bool _ocultarBannerUbicacion = false;
+  bool _origenManual = false;
   LecturaGpsUsuario? _ultimaLecturaGps;
+
+  // Indica si el mapa esta operando con origen y destino elegidos manualmente
+  bool get _esModoManual =>
+      _estadoUbicacion == EstadoUbicacionMapaUaa.permisoDenegadoManual ||
+      _estadoUbicacion == EstadoUbicacionMapaUaa.fueraDelCampus;
   DateTime? _tiempoUltimaLecturaGps;
 
   // Memoria de la ruta y de la capa base para evitar recalculos y repintados costosos
@@ -143,6 +150,7 @@ class _InteractiveCampusMapSectionState
       _estadoUbicacion = EstadoUbicacionMapaUaa.buscandoPermiso;
       _mensajeEstadoUbicacion = 'Detectando ubicacion...';
       _ocultarBannerUbicacion = false;
+      _origenManual = false;
     });
 
     final Stream<LecturaGpsUsuario> stream = _geolocationService
@@ -152,8 +160,15 @@ class _InteractiveCampusMapSectionState
               return;
             }
             setState(() {
+              if (_estadoUbicacion !=
+                  EstadoUbicacionMapaUaa.permisoDenegadoManual) {
+                _ocultarBannerUbicacion = false;
+                _mostrarPanelRutas = true;
+                _panelRutasCerradoPorUsuario = false;
+                _mostrarSugerencias = false;
+              }
               _estadoUbicacion = EstadoUbicacionMapaUaa.permisoDenegadoManual;
-              _mensajeEstadoUbicacion = 'Modo manual activo';
+              _mensajeEstadoUbicacion = 'Modo manual • GPS no disponible';
               _progresoRecorridoUsuario = 0.0;
               _posicionUsuarioEnVivo = null;
             });
@@ -172,8 +187,15 @@ class _InteractiveCampusMapSectionState
           return;
         }
         setState(() {
+          if (_estadoUbicacion !=
+              EstadoUbicacionMapaUaa.permisoDenegadoManual) {
+            _ocultarBannerUbicacion = false;
+            _mostrarPanelRutas = true;
+            _panelRutasCerradoPorUsuario = false;
+            _mostrarSugerencias = false;
+          }
           _estadoUbicacion = EstadoUbicacionMapaUaa.permisoDenegadoManual;
-          _mensajeEstadoUbicacion = 'GPS no disponible. Modo manual.';
+          _mensajeEstadoUbicacion = 'Modo manual • GPS no disponible';
           _progresoRecorridoUsuario = 0.0;
           _posicionUsuarioEnVivo = null;
         });
@@ -202,6 +224,11 @@ class _InteractiveCampusMapSectionState
     _ultimaLecturaGps = lectura;
     _tiempoUltimaLecturaGps = ahora;
 
+    // Respeta el origen elegido manualmente hasta que el usuario reactive el GPS
+    if (_origenManual) {
+      return;
+    }
+
     final ProyeccionUbicacionUaa proyeccion =
         GeolocationServiceUaa.proyectarGpsAlMapa(
           latitud: lectura.latitud,
@@ -221,6 +248,12 @@ class _InteractiveCampusMapSectionState
           : entradas.first.idNodoEdificio;
 
       setState(() {
+        if (_estadoUbicacion != EstadoUbicacionMapaUaa.fueraDelCampus) {
+          _ocultarBannerUbicacion = false;
+          _mostrarPanelRutas = true;
+          _panelRutasCerradoPorUsuario = false;
+          _mostrarSugerencias = false;
+        }
         _estadoUbicacion = EstadoUbicacionMapaUaa.fueraDelCampus;
         _distanciaFueraCampusMetros = proyeccion.distanciaAlCampusMetros;
         _idNodoOrigen = idEntradaSugerida;
@@ -230,7 +263,7 @@ class _InteractiveCampusMapSectionState
         final String kmTexto = (_distanciaFueraCampusMetros / 1000.0)
             .clamp(0.1, 999.0)
             .toStringAsFixed(1);
-        _mensajeEstadoUbicacion = 'Fuera de la UAA ($kmTexto km)';
+        _mensajeEstadoUbicacion = 'Modo manual • Fuera de la UAA ($kmTexto km)';
       });
       return;
     }
@@ -466,6 +499,7 @@ class _InteractiveCampusMapSectionState
     }
     _idNodoHover = null;
     _categoriaFiltroActiva = '';
+    _origenManual = false;
   }
 
   // Devuelve la ruta activa reutilizando el calculo previo mientras no cambien origen, destino o campus
@@ -727,7 +761,8 @@ class _InteractiveCampusMapSectionState
       _progresoRecorridoUsuario = 0.0;
       _puntoServicioCercano = null;
       _tipoServicioCercano = null;
-      if (_estadoUbicacion == EstadoUbicacionMapaUaa.fueraDelCampus) {
+      if (_estadoUbicacion == EstadoUbicacionMapaUaa.fueraDelCampus &&
+          !_origenManual) {
         final List<EntradaSugeridaUaa> entradas =
             GeolocationServiceUaa.obtenerEntradasPorCampus(_idCampusMapa);
         final bool tieneEntradaOficial = entradas.any(
@@ -774,7 +809,243 @@ class _InteractiveCampusMapSectionState
       _idNodoDestino = temp;
       _puntoServicioCercano = null;
       _tipoServicioCercano = null;
+      _origenManual = true;
     });
+  }
+
+  // Cambia el origen manualmente y sincroniza el servicio cercano si esta activo
+  void _seleccionarOrigenManual(String id) {
+    setState(() {
+      _idNodoOrigen = id;
+      _progresoRecorridoUsuario = 0.0;
+      _posicionUsuarioEnVivo = null;
+      _mostrarSugerencias = false;
+      _origenManual = true;
+      _actualizarServicioCercanoSegunOrigen();
+    });
+  }
+
+  // Abre un selector de origen con entradas sugeridas y busqueda para evitar listas interminables
+  void _abrirSelectorOrigen(List<EdificioMapaUaa> todosEdificios) {
+    final List<EntradaSugeridaUaa> entradas =
+        GeolocationServiceUaa.obtenerEntradasPorCampus(_idCampusMapa);
+    final List<EdificioMapaUaa> frecuentes = todosEdificios
+        .where(
+          (EdificioMapaUaa e) =>
+              e.esPuntoPartidaFrecuente && !e.codigo.startsWith('ACCESO'),
+        )
+        .toList();
+    String consulta = '';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheetState) {
+            final bool isDark = Theme.of(context).brightness == Brightness.dark;
+            final bool buscando = consulta.trim().isNotEmpty;
+            final List<EdificioMapaUaa> resultados = buscando
+                ? _filtrarYOrdenarEdificios(
+                    todosEdificios,
+                    consulta,
+                    ignorarFiltro: true,
+                  )
+                : const <EdificioMapaUaa>[];
+            final double altoDisponible =
+                MediaQuery.of(context).size.height -
+                MediaQuery.of(context).viewInsets.bottom;
+
+            void elegir(String id) {
+              Navigator.of(sheetContext).pop();
+              _seleccionarOrigenManual(id);
+            }
+
+            Widget opcion({
+              required String id,
+              required String titulo,
+              String? subtitulo,
+              String? codigo,
+              IconData? icono,
+            }) {
+              final bool seleccionado = _idNodoOrigen == id;
+              return ListTile(
+                dense: true,
+                leading: codigo != null
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: seleccionado
+                              ? AppColors.accentCrimson
+                              : AppColors.primaryNavy,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          codigo,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    : Icon(icono ?? Icons.login, size: 20),
+                title: Text(
+                  titulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: subtitulo == null || subtitulo.isEmpty
+                    ? null
+                    : Text(
+                        subtitulo,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                trailing: seleccionado
+                    ? const Icon(Icons.check, size: 18)
+                    : const Icon(Icons.chevron_right, size: 18),
+                onTap: () => elegir(id),
+              );
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: SafeArea(
+                child: SizedBox(
+                  height: altoDisponible * 0.8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+                        child: Text(
+                          'Seleccionar punto de origen',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: TextField(
+                          key: const Key('buscador-origen'),
+                          style: const TextStyle(fontSize: 13.5),
+                          decoration: InputDecoration(
+                            hintText: 'Buscar edificio o entrada...',
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            isDense: true,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onChanged: (String valor) {
+                            setSheetState(() {
+                              consulta = valor;
+                            });
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                          children: <Widget>[
+                            if (!buscando) ...<Widget>[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  8,
+                                  4,
+                                  8,
+                                  4,
+                                ),
+                                child: Text(
+                                  'Entradas principales',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                              ...entradas.map(
+                                (EntradaSugeridaUaa entrada) => opcion(
+                                  id: entrada.idNodoEdificio,
+                                  titulo: entrada.nombreCorto,
+                                  subtitulo: entrada.vialidadReferencia,
+                                  icono: Icons.login,
+                                ),
+                              ),
+                              const Divider(height: 20),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  8,
+                                  0,
+                                  8,
+                                  4,
+                                ),
+                                child: Text(
+                                  'Edificios frecuentes',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                              ...frecuentes.map(
+                                (EdificioMapaUaa edificio) => opcion(
+                                  id: edificio.idNodo,
+                                  titulo: edificio.nombre,
+                                  subtitulo: edificio.zona,
+                                  codigo: edificio.codigo,
+                                ),
+                              ),
+                            ] else if (resultados.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Text(
+                                  'No se encontraron edificios o entradas con esa busqueda.',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
+                              )
+                            else
+                              ...resultados.map(
+                                (EdificioMapaUaa edificio) => opcion(
+                                  id: edificio.idNodo,
+                                  titulo: edificio.nombre,
+                                  subtitulo: edificio.zona,
+                                  codigo: edificio.codigo,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   // Acerca el zoom sobre el mapa manteniendo el centro del visor
@@ -953,9 +1224,11 @@ class _InteractiveCampusMapSectionState
   // Filtra y ordena los edificios dando prioridad absoluta a la coincidencia exacta de numero
   List<EdificioMapaUaa> _filtrarYOrdenarEdificios(
     List<EdificioMapaUaa> todos,
-    String queryRaw,
-  ) {
-    final List<EdificioMapaUaa> base = _categoriaFiltroActiva.isEmpty
+    String queryRaw, {
+    bool ignorarFiltro = false,
+  }) {
+    final List<EdificioMapaUaa> base = ignorarFiltro ||
+            _categoriaFiltroActiva.isEmpty
         ? todos
         : todos
               .where(
@@ -1417,6 +1690,7 @@ class _InteractiveCampusMapSectionState
             onTap: () {
               setState(() {
                 _mostrarPanelRutas = !_mostrarPanelRutas;
+                _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
                 _mostrarSugerencias = false;
               });
             },
@@ -1584,9 +1858,12 @@ class _InteractiveCampusMapSectionState
 
     final Widget? locationBanner = _ocultarBannerUbicacion
         ? null
-        : _buildBannerUbicacionYEntradasSugeridas(
-            isMobile: isMobile,
-            isDark: isDark,
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: _buildBannerEstadoUbicacion(
+              isMobile: isMobile,
+              isDark: isDark,
+            ),
           );
 
     if (isMobile) {
@@ -1640,8 +1917,8 @@ class _InteractiveCampusMapSectionState
     );
   }
 
-  // Barra informativa de ubicacion GPS y seleccion de entrada cuando el usuario esta fuera de la UAA
-  Widget _buildBannerUbicacionYEntradasSugeridas({
+  // Barra informativa compacta del estado de ubicacion del mapa
+  Widget _buildBannerEstadoUbicacion({
     required bool isMobile,
     required bool isDark,
   }) {
@@ -1651,15 +1928,6 @@ class _InteractiveCampusMapSectionState
         : const Color(0xFFDADCE0);
     final bool fueraDeUaa =
         _estadoUbicacion == EstadoUbicacionMapaUaa.fueraDelCampus;
-    final bool mostrarEntradas =
-        fueraDeUaa ||
-        _estadoUbicacion == EstadoUbicacionMapaUaa.permisoDenegadoManual;
-    final List<EntradaSugeridaUaa> entradas =
-        GeolocationServiceUaa.obtenerEntradasPorCampus(_idCampusMapa);
-    final EntradaSugeridaUaa entradaActual = entradas.firstWhere(
-      (EntradaSugeridaUaa entrada) => entrada.idNodoEdificio == _idNodoOrigen,
-      orElse: () => entradas.first,
-    );
     final IconData icono = fueraDeUaa
         ? Icons.near_me_outlined
         : (_estadoUbicacion == EstadoUbicacionMapaUaa.dentroDelCampus
@@ -1673,15 +1941,6 @@ class _InteractiveCampusMapSectionState
       fontWeight: FontWeight.w700,
       color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1E293B),
     );
-
-    void seleccionarEntrada(String id) {
-      setState(() {
-        _idNodoOrigen = id;
-        _progresoRecorridoUsuario = 0.0;
-        _posicionUsuarioEnVivo = null;
-        _actualizarServicioCercanoSegunOrigen();
-      });
-    }
 
     Widget botonCerrar() {
       return InkWell(
@@ -1710,10 +1969,11 @@ class _InteractiveCampusMapSectionState
           border: Border.all(color: borderCol),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(icono, size: 15, color: colorIcono),
             const SizedBox(width: 6),
-            Expanded(
+            Flexible(
               child: Text(
                 _mensajeEstadoUbicacion,
                 maxLines: 1,
@@ -1721,71 +1981,6 @@ class _InteractiveCampusMapSectionState
                 style: estiloTexto,
               ),
             ),
-            if (mostrarEntradas) ...<Widget>[
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 145),
-                child: PopupMenuButton<String>(
-                  tooltip: 'Seleccionar entrada',
-                  onSelected: seleccionarEntrada,
-                  itemBuilder: (BuildContext context) => entradas
-                      .map(
-                        (EntradaSugeridaUaa entrada) => PopupMenuItem<String>(
-                          value: entrada.idNodoEdificio,
-                          child: Text(entrada.nombreCorto),
-                        ),
-                      )
-                      .toList(),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: borderCol),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.login,
-                          size: 13,
-                          color: isDark
-                              ? Colors.white70
-                              : const Color(0xFF334155),
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            entradaActual.nombreCorto,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF334155),
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.arrow_drop_down,
-                          size: 16,
-                          color: isDark
-                              ? Colors.white70
-                              : const Color(0xFF334155),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(width: 2),
             botonCerrar(),
           ],
@@ -1807,41 +2002,6 @@ class _InteractiveCampusMapSectionState
         children: <Widget>[
           Icon(icono, size: 15, color: colorIcono),
           Text(_mensajeEstadoUbicacion, style: estiloTexto),
-          if (mostrarEntradas)
-            ...entradas.map((EntradaSugeridaUaa entrada) {
-              final bool seleccionada = _idNodoOrigen == entrada.idNodoEdificio;
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => seleccionarEntrada(entrada.idNodoEdificio),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: seleccionada
-                        ? AppColors.primaryNavy
-                        : (isDark
-                              ? const Color(0xFF1E293B)
-                              : const Color(0xFFF1F5F9)),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: seleccionada ? AppColors.secondaryBlue : borderCol,
-                    ),
-                  ),
-                  child: Text(
-                    entrada.nombreCorto,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: seleccionada
-                          ? Colors.white
-                          : (isDark ? Colors.white70 : const Color(0xFF334155)),
-                    ),
-                  ),
-                ),
-              );
-            }),
           botonCerrar(),
         ],
       ),
@@ -1887,6 +2047,7 @@ class _InteractiveCampusMapSectionState
                   } else {
                     setState(() {
                       _mostrarPanelRutas = !_mostrarPanelRutas;
+                      _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
                       _mostrarSugerencias = false;
                     });
                   }
@@ -1987,6 +2148,7 @@ class _InteractiveCampusMapSectionState
                   onTap: () {
                     setState(() {
                       _mostrarPanelRutas = !_mostrarPanelRutas;
+                      _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
                       _mostrarSugerencias = false;
                     });
                   },
@@ -2088,10 +2250,7 @@ class _InteractiveCampusMapSectionState
                         ),
                         trailing: TextButton(
                           onPressed: () {
-                            setState(() {
-                              _idNodoOrigen = item.idNodo;
-                              _mostrarSugerencias = false;
-                            });
+                            _seleccionarOrigenManual(item.idNodo);
                             _searchFocusNode.unfocus();
                           },
                           child: const Text(
@@ -2261,25 +2420,52 @@ class _InteractiveCampusMapSectionState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const Icon(
-                    Icons.directions_walk,
-                    size: 18,
-                    color: AppColors.secondaryBlue,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Tiempo estimado: ${rutaActiva.tiempoMinutos} min (${rutaActiva.distanciaMetros} m)',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+              Icon(
+                _esModoManual
+                    ? Icons.edit_location_alt_outlined
+                    : Icons.directions_walk,
+                size: 18,
+                color: AppColors.secondaryBlue,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _esModoManual
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Text(
+                            'Modo manual',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _estadoUbicacion ==
+                                    EstadoUbicacionMapaUaa.fueraDelCampus
+                                ? 'Estas fuera del campus. Elige origen y destino.'
+                                : 'GPS no disponible. Elige origen y destino.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.25,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        'Tiempo estimado: ${rutaActiva.tiempoMinutos} min (${rutaActiva.distanciaMetros} m)',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
@@ -2287,6 +2473,7 @@ class _InteractiveCampusMapSectionState
                 onPressed: () {
                   setState(() {
                     _mostrarPanelRutas = false;
+                    _panelRutasCerradoPorUsuario = true;
                   });
                 },
                 icon: const Icon(Icons.close, size: 18),
@@ -2303,39 +2490,28 @@ class _InteractiveCampusMapSectionState
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    isDense: true,
-                    value:
-                        todosEdificios.any(
-                          (EdificioMapaUaa e) => e.idNodo == _idNodoOrigen,
-                        )
-                        ? _idNodoOrigen
-                        : todosEdificios.first.idNodo,
-                    items: todosEdificios.map((EdificioMapaUaa e) {
-                      return DropdownMenuItem<String>(
-                        value: e.idNodo,
-                        child: Text(
-                          'Origen: ${e.codigo} - ${e.nombre}',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
+                child: InkWell(
+                  key: const Key('selector-origen'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _abrirSelectorOrigen(todosEdificios),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            'Origen: ${rutaActiva.origen.codigo} - ${rutaActiva.origen.nombre}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      );
-                    }).toList(),
-                    onChanged: (String? val) {
-                      if (val != null) {
-                        setState(() {
-                          _idNodoOrigen = val;
-                          _progresoRecorridoUsuario = 0.0;
-                          _posicionUsuarioEnVivo = null;
-                          _actualizarServicioCercanoSegunOrigen();
-                        });
-                      }
-                    },
+                        const Icon(Icons.arrow_drop_down, size: 20),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2389,6 +2565,9 @@ class _InteractiveCampusMapSectionState
   void _mostrarInterfazCompleta() {
     setState(() {
       _modoDespejado = false;
+      if (_esModoManual && !_panelRutasCerradoPorUsuario) {
+        _mostrarPanelRutas = true;
+      }
     });
   }
 

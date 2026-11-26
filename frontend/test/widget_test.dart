@@ -344,25 +344,143 @@ void main() {
       expect(destinoInicial, contains('Destino: EDIF'));
 
       // Cambia el origen a una entrada distinta y espera el recalculo del servicio
-      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.tap(find.byKey(const Key('selector-origen')));
       await tester.pumpAndSettle();
+      expect(find.text('Seleccionar punto de origen'), findsOneWidget);
       await tester.tap(
-        find.text(
-          'Origen: ACCESO NORTE - Acceso Norte Calle Guadalupe Gonzalez (Zona Edificios 300)',
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Acceso Norte (Edif. 300)'),
         ),
       );
       await tester.pumpAndSettle();
 
-      final DropdownButton<String> selectorOrigen = tester
-          .widget<DropdownButton<String>>(
-            find.byType(DropdownButton<String>),
-          );
-      expect(selectorOrigen.value, 'CEN-B-ACCESO_NORTE');
+      expect(find.textContaining('Origen: ACCESO NORTE'), findsOneWidget);
+      expect(find.byType(DropdownButton<String>), findsNothing);
 
       final String? destinoNuevo = destinoActual();
       expect(destinoNuevo, isNotNull);
       expect(destinoNuevo, contains('Destino: EDIF'));
       expect(destinoNuevo, isNot(equals(destinoInicial)));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A-03 selecciona origen desde entradas y busqueda sin listas interminables',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      await tester.tap(find.text('Rutas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('selector-origen')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Seleccionar punto de origen'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Acceso Principal (Av. Universidad)'),
+        ),
+        findsOneWidget,
+      );
+
+      // Permite buscar cualquier edificio sin desplegar los 150+
+      await tester.enterText(
+        find.byKey(const Key('buscador-origen')),
+        '110',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('EDIF 110'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Origen: EDIF 110'), findsOneWidget);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A-03 conserva el origen manual al elegir un destino',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      await tester.tap(find.text('Rutas'));
+      await tester.pumpAndSettle();
+
+      // El usuario elige un edificio comun como ubicacion actual
+      await tester.tap(find.byKey(const Key('selector-origen')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('buscador-origen')),
+        '56',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('EDIF 56'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Origen: EDIF 56'), findsOneWidget);
+
+      // Al elegir un destino no debe volver a una entrada oficial
+      await tester.tap(find.text('Guardado'));
+      await tester.pumpAndSettle();
+      final Finder listaFrecuentes = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('EDIF 65'),
+        120,
+        scrollable: listaFrecuentes.first,
+      );
+      await tester.tap(find.text('EDIF 65'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Origen: EDIF 56'), findsOneWidget);
+      expect(find.textContaining('Destino: EDIF 65'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
