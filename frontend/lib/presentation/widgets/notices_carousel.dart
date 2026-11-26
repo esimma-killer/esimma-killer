@@ -23,6 +23,7 @@ class _NoticesCarouselState extends State<NoticesCarousel> {
   Timer? _autoRotationTimer;
   bool _rotacionDetenidaPorUsuario = false;
   bool _mostrarFlechas = false;
+  double _arrastreHorizontal = 0.0;
 
   @override
   void initState() {
@@ -61,6 +62,36 @@ class _NoticesCarouselState extends State<NoticesCarousel> {
     super.didUpdateWidget(oldWidget);
     if (_indiceActual >= widget.avisos.length) {
       _indiceActual = 0;
+    }
+  }
+
+  // Inicia el seguimiento del deslizamiento horizontal sobre el banner
+  void _iniciarArrastreHorizontal(DragStartDetails details) {
+    _arrastreHorizontal = 0.0;
+  }
+
+  // Acumula el desplazamiento horizontal del gesto para medir su intencion
+  void _actualizarArrastreHorizontal(DragUpdateDetails details) {
+    _arrastreHorizontal += details.delta.dx;
+  }
+
+  // Cambia de aviso al soltar si el deslizamiento horizontal fue intencional
+  void _finalizarArrastreHorizontal(DragEndDetails details) {
+    if (widget.avisos.length <= 1) {
+      _arrastreHorizontal = 0.0;
+      return;
+    }
+    final double velocidad = details.primaryVelocity ?? 0.0;
+    final double desplazamiento = _arrastreHorizontal;
+    _arrastreHorizontal = 0.0;
+    final bool deslizoIzquierda =
+        velocidad < -250 || (velocidad.abs() < 250 && desplazamiento < -48);
+    final bool deslizoDerecha =
+        velocidad > 250 || (velocidad.abs() < 250 && desplazamiento > 48);
+    if (deslizoIzquierda) {
+      _siguienteAvisoManual();
+    } else if (deslizoDerecha) {
+      _anteriorAvisoManual();
     }
   }
 
@@ -118,6 +149,9 @@ class _NoticesCarouselState extends State<NoticesCarousel> {
         });
       },
       child: GestureDetector(
+        onHorizontalDragStart: _iniciarArrastreHorizontal,
+        onHorizontalDragUpdate: _actualizarArrastreHorizontal,
+        onHorizontalDragEnd: _finalizarArrastreHorizontal,
         onTap: () {
           // Al tocar o dar clic en el banner se pausa la rotacion y se muestran/ocultan las flechas
           _detenerRotacionPorInteraccion();

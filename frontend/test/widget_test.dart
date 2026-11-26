@@ -1,9 +1,11 @@
 import 'package:esimma_frontend/core/services/geolocation_service.dart';
 import 'package:esimma_frontend/data/repositories/portal_repository.dart';
+import 'package:esimma_frontend/domain/entities/aviso_institucional.dart';
 import 'package:esimma_frontend/domain/entities/portal_models.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/widgets/building_info_sheet.dart';
 import 'package:esimma_frontend/presentation/widgets/interactive_campus_map_section.dart';
+import 'package:esimma_frontend/presentation/widgets/notices_carousel.dart';
 import 'package:esimma_frontend/presentation/widgets/university_activities_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -630,6 +632,53 @@ void main() {
       expect(find.text('EDIF 65'), findsOneWidget);
       // La pulsacion prolongada no debe seleccionar destino ni mostrar ruta
       expect(textoBusqueda(), isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'B-01 permite deslizar el carrusel con gesto horizontal sin romper el scroll vertical',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<AvisoInstitucional> avisos = const PortalRepository()
+          .obtenerAvisos(idCampusFiltro: 1);
+      expect(avisos.length, greaterThanOrEqualTo(2));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: NoticesCarousel(avisos: avisos)),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(avisos[0].titulo), findsOneWidget);
+      expect(find.text(avisos[1].titulo), findsNothing);
+
+      // Desliza hacia la izquierda para avanzar al siguiente aviso
+      await tester.fling(
+        find.byType(NoticesCarousel),
+        const Offset(-320, 0),
+        1200,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.text(avisos[1].titulo), findsOneWidget);
+
+      // Un gesto vertical no debe cambiar la diapositiva visible
+      await tester.fling(
+        find.byType(NoticesCarousel),
+        const Offset(0, -220),
+        800,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.text(avisos[1].titulo), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
