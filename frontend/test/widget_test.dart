@@ -243,4 +243,59 @@ void main() {
     expect(find.byType(ChoiceChip), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'A-06 limpia el destino al aplicar un filtro incompatible y lo conserva si es compatible',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      await tester.tap(find.text('Guardado'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final Finder listaFrecuentes = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('EDIF 65'),
+        120,
+        scrollable: listaFrecuentes.first,
+      );
+      await tester.tap(find.text('EDIF 65'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      String textoBusqueda() => tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!
+          .text;
+
+      expect(textoBusqueda(), contains('EDIF 65'));
+
+      // Un filtro compatible conserva el destino seleccionado
+      await tester.tap(find.text('Bibliotecas'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(textoBusqueda(), contains('EDIF 65'));
+
+      // Un filtro que excluye al edificio destino limpia la seleccion y la guia visual
+      await tester.tap(find.text('Administrativos'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(textoBusqueda(), isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

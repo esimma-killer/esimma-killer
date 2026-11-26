@@ -907,6 +907,32 @@ class _InteractiveCampusMapSectionState
     return _cumpleCategoriaRapida(edificio, _categoriaFiltroActiva);
   }
 
+  // Aplica un filtro de categoria y elimina el destino y su guia visual cuando deja de ser compatible
+  void _aplicarFiltroCategoria(String id) {
+    _categoriaFiltroActiva = (id == 'TODOS' || _categoriaFiltroActiva == id)
+        ? ''
+        : id;
+    _mostrarSugerencias = false;
+    _puntoServicioCercano = null;
+    _tipoServicioCercano = null;
+
+    final List<EdificioMapaUaa> edificios = widget.repository
+        .obtenerEdificiosMapa(idCampus: _idCampusMapa);
+    final EdificioMapaUaa? destino = edificios
+        .where((EdificioMapaUaa e) => e.idNodo == _idNodoDestino)
+        .firstOrNull;
+    if (destino == null || _edificioPermitido(destino)) {
+      return;
+    }
+
+    // Reinicia la guia visual conservando el origen, que puede seguir siendo valido
+    _idNodoDestino = _idNodoOrigen;
+    _progresoRecorridoUsuario = 0.0;
+    _idNodoHover = null;
+    _busquedaTexto = '';
+    _searchController.clear();
+  }
+
   // Filtra y ordena los edificios dando prioridad absoluta a la coincidencia exacta de numero
   List<EdificioMapaUaa> _filtrarYOrdenarEdificios(
     List<EdificioMapaUaa> todos,
@@ -2149,14 +2175,7 @@ class _InteractiveCampusMapSectionState
               borderRadius: BorderRadius.circular(18),
               onTap: () {
                 setState(() {
-                  if (esTodos || _categoriaFiltroActiva == id) {
-                    _categoriaFiltroActiva = '';
-                  } else {
-                    _categoriaFiltroActiva = id;
-                  }
-                  _mostrarSugerencias = false;
-                  _puntoServicioCercano = null;
-                  _tipoServicioCercano = null;
+                  _aplicarFiltroCategoria(id);
                 });
               },
               child: Container(
