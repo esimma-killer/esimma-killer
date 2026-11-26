@@ -2229,14 +2229,16 @@ class _InteractiveCampusMapSectionState
 
         if (_mostrarSugerencias) ...<Widget>[
           const SizedBox(height: 6),
-          Container(
-            constraints: const BoxConstraints(maxHeight: 250),
-            decoration: BoxDecoration(
-              color: pillBg,
+          Material(
+            color: pillBg,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderCol, width: 1.2),
+              side: BorderSide(color: borderCol, width: 1.2),
             ),
-            child: sugerencias.isEmpty
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 250),
+              child: sugerencias.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.all(14),
                     child: Text(
@@ -2308,6 +2310,7 @@ class _InteractiveCampusMapSectionState
                       );
                     },
                   ),
+            ),
           ),
         ],
 
