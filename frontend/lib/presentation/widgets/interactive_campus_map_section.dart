@@ -226,6 +226,7 @@ class _InteractiveCampusMapSectionState
         _idNodoOrigen = idEntradaSugerida;
         _progresoRecorridoUsuario = 0.0;
         _posicionUsuarioEnVivo = null;
+        _actualizarServicioCercanoSegunOrigen();
         final String kmTexto = (_distanciaFueraCampusMetros / 1000.0)
             .clamp(0.1, 999.0)
             .toStringAsFixed(1);
@@ -254,6 +255,7 @@ class _InteractiveCampusMapSectionState
         _idNodoOrigen = nuevoOrigenId;
         _posicionUsuarioEnVivo = PuntoMapaUaa(proyeccion.posX, proyeccion.posY);
         _progresoRecorridoUsuario = 0.0;
+        _actualizarServicioCercanoSegunOrigen();
         _mensajeEstadoUbicacion = 'Dentro de la UAA';
       });
       return;
@@ -757,6 +759,8 @@ class _InteractiveCampusMapSectionState
       final String temp = _idNodoOrigen;
       _idNodoOrigen = _idNodoDestino;
       _idNodoDestino = temp;
+      _puntoServicioCercano = null;
+      _tipoServicioCercano = null;
     });
   }
 
@@ -1662,6 +1666,7 @@ class _InteractiveCampusMapSectionState
         _idNodoOrigen = id;
         _progresoRecorridoUsuario = 0.0;
         _posicionUsuarioEnVivo = null;
+        _actualizarServicioCercanoSegunOrigen();
       });
     }
 
@@ -2312,6 +2317,9 @@ class _InteractiveCampusMapSectionState
                       if (val != null) {
                         setState(() {
                           _idNodoOrigen = val;
+                          _progresoRecorridoUsuario = 0.0;
+                          _posicionUsuarioEnVivo = null;
+                          _actualizarServicioCercanoSegunOrigen();
                         });
                       }
                     },
@@ -2630,8 +2638,12 @@ class _InteractiveCampusMapSectionState
     );
   }
 
-  // Calcula y resalta el servicio mas cercano del tipo elegido
-  void _localizarServicioMasCercano(TipoIconoMapaUaa tipo) {
+  // Resuelve el servicio e icono mas cercano y el edificio de destino asociado
+  _ServicioCercanoResuelto? _resolverServicioCercano(
+    TipoIconoMapaUaa tipo,
+    double refX,
+    double refY,
+  ) {
     final List<IconoVectorialMapa> iconos = _idCampusMapa == 1
         ? CampusVectorLayers.iconosCentral
         : CampusVectorLayers.iconosSur;
@@ -2640,21 +2652,9 @@ class _InteractiveCampusMapSectionState
         .toList();
 
     if (filtrados.isEmpty) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No hay ${_nombreTipoServicio(tipo).toLowerCase()} registrado en este campus.',
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-      return;
+      return null;
     }
 
-    final RutaPeatonalUaa ruta = _obtenerRutaActiva();
-    final double refX = _posicionUsuarioEnVivo?.x ?? ruta.origen.posX;
-    final double refY = _posicionUsuarioEnVivo?.y ?? ruta.origen.posY;
     IconoVectorialMapa masCercano = filtrados.first;
     double menorDistancia = double.infinity;
     for (final IconoVectorialMapa icono in filtrados) {
@@ -2688,6 +2688,64 @@ class _InteractiveCampusMapSectionState
       }
     }
 
+    return _ServicioCercanoResuelto(
+      punto: punto,
+      edificioDestino: edificioDestino,
+      metros: metros,
+    );
+  }
+
+  // Recalcula el servicio cercano y su destino cuando cambia el punto de origen
+  void _actualizarServicioCercanoSegunOrigen() {
+    final TipoIconoMapaUaa? tipo = _tipoServicioCercano;
+    if (tipo == null) {
+      return;
+    }
+    final RutaPeatonalUaa ruta = _obtenerRutaActiva();
+    final _ServicioCercanoResuelto? resultado = _resolverServicioCercano(
+      tipo,
+      _posicionUsuarioEnVivo?.x ?? ruta.origen.posX,
+      _posicionUsuarioEnVivo?.y ?? ruta.origen.posY,
+    );
+    if (resultado == null) {
+      _puntoServicioCercano = null;
+      _tipoServicioCercano = null;
+      return;
+    }
+    _puntoServicioCercano = resultado.punto;
+    _tipoServicioCercano = tipo;
+    if (resultado.edificioDestino != null) {
+      _idNodoDestino = resultado.edificioDestino!.idNodo;
+    }
+  }
+
+  // Calcula y resalta el servicio mas cercano del tipo elegido
+  void _localizarServicioMasCercano(TipoIconoMapaUaa tipo) {
+    final RutaPeatonalUaa ruta = _obtenerRutaActiva();
+    final double refX = _posicionUsuarioEnVivo?.x ?? ruta.origen.posX;
+    final double refY = _posicionUsuarioEnVivo?.y ?? ruta.origen.posY;
+    final _ServicioCercanoResuelto? resultado = _resolverServicioCercano(
+      tipo,
+      refX,
+      refY,
+    );
+
+    if (resultado == null) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No hay ${_nombreTipoServicio(tipo).toLowerCase()} registrado en este campus.',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    final EdificioMapaUaa? edificioDestino = resultado.edificioDestino;
+    final PuntoMapaUaa punto = resultado.punto;
+
     setState(() {
       _categoriaFiltroActiva = '';
       _mostrarSugerencias = false;
@@ -2708,7 +2766,7 @@ class _InteractiveCampusMapSectionState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${_nombreTipoServicio(tipo)} mas cercano a $metros m aprox.',
+          '${_nombreTipoServicio(tipo)} mas cercano a ${resultado.metros} m aprox.',
         ),
         duration: const Duration(seconds: 3),
       ),
@@ -3178,6 +3236,19 @@ class _InteractiveCampusMapSectionState
       },
     );
   }
+}
+
+// Resultado auxiliar del servicio mas cercano y su edificio de destino
+class _ServicioCercanoResuelto {
+  final PuntoMapaUaa punto;
+  final EdificioMapaUaa? edificioDestino;
+  final int metros;
+
+  const _ServicioCercanoResuelto({
+    required this.punto,
+    required this.edificioDestino,
+    required this.metros,
+  });
 }
 
 // Resultado auxiliar de proyectar la coordenada GPS del usuario sobre la polilinea de la ruta

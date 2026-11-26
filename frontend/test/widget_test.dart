@@ -247,7 +247,7 @@ void main() {
   testWidgets(
     'A-06 limpia el destino al aplicar un filtro incompatible y lo conserva si es compatible',
     (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.physicalSize = const Size(1920, 2000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -295,6 +295,74 @@ void main() {
       await tester.tap(find.text('Administrativos'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(textoBusqueda(), isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A-01 actualiza el servicio cercano y el destino al cambiar el punto de origen',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: PortalRepository(),
+              initialCampusId: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      // Abre el panel de rutas para poder leer y cambiar el origen
+      await tester.tap(find.text('Rutas'));
+      await tester.pumpAndSettle();
+
+      // Activa el servicio cercano de estacionamiento desde el control derecho
+      await tester.tap(find.byTooltip('Servicios cercanos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Estacionamiento'));
+      await tester.pumpAndSettle();
+
+      String? destinoActual() {
+        final Finder texto = find.textContaining('Destino:');
+        if (texto.evaluate().isEmpty) {
+          return null;
+        }
+        return tester.widget<Text>(texto.first).data;
+      }
+
+      final String? destinoInicial = destinoActual();
+      expect(destinoInicial, isNotNull);
+      expect(destinoInicial, contains('Destino: EDIF'));
+
+      // Cambia el origen a una entrada distinta y espera el recalculo del servicio
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(
+          'Origen: ACCESO NORTE - Acceso Norte Calle Guadalupe Gonzalez (Zona Edificios 300)',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final DropdownButton<String> selectorOrigen = tester
+          .widget<DropdownButton<String>>(
+            find.byType(DropdownButton<String>),
+          );
+      expect(selectorOrigen.value, 'CEN-B-ACCESO_NORTE');
+
+      final String? destinoNuevo = destinoActual();
+      expect(destinoNuevo, isNotNull);
+      expect(destinoNuevo, contains('Destino: EDIF'));
+      expect(destinoNuevo, isNot(equals(destinoInicial)));
       expect(tester.takeException(), isNull);
     },
   );
