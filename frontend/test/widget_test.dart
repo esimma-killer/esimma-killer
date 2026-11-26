@@ -387,4 +387,26 @@ void main() {
       expect(acceso.y, isNot(equals(biblioteca.posY)));
     },
   );
+
+  test(
+    'A-02 simplifica rodeos cercanos sin atravesar edificios',
+    () {
+      final RutaPeatonalUaa ruta = const PortalRepository().calcularRutaPeatonal(
+        idCampus: 1,
+        idNodoOrigen: 'CEN-B-110',
+        idNodoDestino: 'CEN-B-112',
+      );
+      final List<String> ids = ruta.puntosTrayecto
+          .map((NodoPasilloUaa n) => n.id)
+          .toList();
+
+      // Se elimina el nodo de rodeo innecesario del pasillo
+      expect(ids, isNot(contains('CEN-W-230')));
+      // Se conserva el recorrido valido alrededor del Edificio 112
+      expect(ids, containsAll(<String>['CEN-W-275', 'CEN-W-129']));
+      expect(ruta.distanciaMetros, lessThan(60));
+      expect(ids.first, 'CEN-B-110');
+      expect(ids.last, 'CEN-B-112');
+    },
+  );
 }

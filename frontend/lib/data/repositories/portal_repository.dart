@@ -8,6 +8,7 @@ import '../../domain/entities/campus_info.dart';
 import '../../domain/entities/evento_calendario.dart';
 import '../../domain/entities/portal_models.dart';
 import 'campus_map_data.dart';
+import 'campus_vector_layers.dart';
 
 // Repositorio de datos publicos y herramientas para alumnos y docentes del portal UAA
 class PortalRepository {
@@ -776,8 +777,27 @@ class PortalRepository {
         ..add(mapaNodos[destino.idNodo]!);
     }
 
+    // En recorridos cercanos elimina rodeos innecesarios entre nodos de pasillo conectados visualmente
+    final double distanciaCentros = math.sqrt(
+      math.pow(origen.posX - destino.posX, 2) +
+          math.pow(origen.posY - destino.posY, 2),
+    );
+    final List<NodoPasilloUaa> trayectoFinal = distanciaCentros < 0.08
+        ? _simplificarTrayectoCercano(trayecto, edificios, idCampus)
+        : trayecto;
+    final bool trayectoSimplificado = trayectoFinal.length != trayecto.length;
+
     // Calcula la distancia real aproximada en metros y el tiempo estimado a pie
-    final double distanciaNormalizada = distancias[destino.idNodo] ?? 0.18;
+    final double distanciaNormalizada;
+    if (trayectoSimplificado) {
+      double total = 0.0;
+      for (int i = 0; i < trayectoFinal.length - 1; i++) {
+        total += _distanciaEntreNodos(trayectoFinal[i], trayectoFinal[i + 1]);
+      }
+      distanciaNormalizada = total;
+    } else {
+      distanciaNormalizada = distancias[destino.idNodo] ?? 0.18;
+    }
     final double factorEscalaMetros = idCampus == 1 ? 760.0 : 680.0;
     final int metros = (distanciaNormalizada * factorEscalaMetros)
         .round()
@@ -791,8 +811,8 @@ class PortalRepository {
 
     int numeroPaso = 2;
     String ultimaEtiqueta = '';
-    for (int i = 1; i < trayecto.length - 1; i++) {
-      final String etiquetaActual = trayecto[i].etiqueta;
+    for (int i = 1; i < trayectoFinal.length - 1; i++) {
+      final String etiquetaActual = trayectoFinal[i].etiqueta;
       if (etiquetaActual.isNotEmpty && etiquetaActual != ultimaEtiqueta) {
         pasos.add('$numeroPaso. Avanza por: $etiquetaActual.');
         ultimaEtiqueta = etiquetaActual;
@@ -807,11 +827,103 @@ class PortalRepository {
     return RutaPeatonalUaa(
       origen: origen,
       destino: destino,
-      puntosTrayecto: trayecto,
+      puntosTrayecto: trayectoFinal,
       distanciaMetros: metros,
       tiempoMinutos: minutos,
       indicacionesPasoAPaso: pasos,
     );
+  }
+
+  // Simplifica rutas cercanas uniendo nodos de pasillo con un atajo sobre el andador existente
+  List<NodoPasilloUaa> _simplificarTrayectoCercano(
+    List<NodoPasilloUaa> trayecto,
+    List<EdificioMapaUaa> edificios,
+    int idCampus,
+  ) {
+    if (trayecto.length < 4) {
+      return trayecto;
+    }
+
+    final List<List<double>> gris = idCampus == 1
+        ? CampusVectorLayers.centralGris
+        : CampusVectorLayers.surGris;
+    final List<List<double>> agua = idCampus == 1
+        ? CampusVectorLayers.centralAgua
+        : CampusVectorLayers.surAgua;
+    final List<List<double>> edificiosPlanos = edificios
+        .where((EdificioMapaUaa e) => e.poligono.length >= 3)
+        .map((EdificioMapaUaa e) => _poligonoPlano(e.poligono))
+        .toList();
+
+    final List<NodoPasilloUaa> simplificado = <NodoPasilloUaa>[];
+    int i = 0;
+    while (i < trayecto.length) {
+      simplificado.add(trayecto[i]);
+      if (i == trayecto.length - 1) {
+        break;
+      }
+      int siguiente = i + 1;
+      if (trayecto[i].id.contains('-W-')) {
+        for (int j = trayecto.length - 1; j >= i + 2; j--) {
+          if (!trayecto[j].id.contains('-W-')) {
+            continue;
+          }
+          final double directa = _distanciaEntreNodos(trayecto[i], trayecto[j]);
+          double recorrido = 0.0;
+          for (int k = i; k < j; k++) {
+            recorrido += _distanciaEntreNodos(trayecto[k], trayecto[k + 1]);
+          }
+          if (directa > recorrido * 0.75) {
+            continue;
+          }
+          if (!_atajoValido(
+            trayecto[i],
+            trayecto[j],
+            edificiosPlanos,
+            agua,
+            gris,
+          )) {
+            continue;
+          }
+          siguiente = j;
+          break;
+        }
+      }
+      i = siguiente;
+    }
+    return simplificado;
+  }
+
+  // Valida que el atajo no cruce edificios ni agua y que transcurra sobre el andador gris
+  bool _atajoValido(
+    NodoPasilloUaa a,
+    NodoPasilloUaa b,
+    List<List<double>> edificios,
+    List<List<double>> agua,
+    List<List<double>> gris,
+  ) {
+    for (final List<double> poligono in edificios) {
+      if (_segmentoCruzaPoligono(a.posX, a.posY, b.posX, b.posY, poligono)) {
+        return false;
+      }
+    }
+    for (final List<double> poligono in agua) {
+      if (_segmentoCruzaPoligono(a.posX, a.posY, b.posX, b.posY, poligono)) {
+        return false;
+      }
+    }
+
+    const int muestras = 24;
+    int muestrasEnGris = 0;
+    for (int k = 0; k <= muestras; k++) {
+      final double t = k / muestras;
+      final double x = a.posX + (b.posX - a.posX) * t;
+      final double y = a.posY + (b.posY - a.posY) * t;
+      if (_puntoEnPoligonos(x, y, gris)) {
+        muestrasEnGris++;
+      }
+    }
+    return muestrasEnGris / (muestras + 1) >= 0.8;
   }
 
   // Devuelve el directorio de Centros Academicos de la UAA
@@ -863,4 +975,101 @@ class PortalRepository {
       ),
     ];
   }
+}
+
+// Convierte un poligono de puntos a una lista plana de coordenadas
+List<double> _poligonoPlano(List<PuntoMapaUaa> poligono) {
+  final List<double> plano = <double>[];
+  for (final PuntoMapaUaa punto in poligono) {
+    plano
+      ..add(punto.x)
+      ..add(punto.y);
+  }
+  return plano;
+}
+
+// Distancia euclidiana entre dos nodos del grafo peatonal
+double _distanciaEntreNodos(NodoPasilloUaa a, NodoPasilloUaa b) {
+  return math.sqrt(math.pow(a.posX - b.posX, 2) + math.pow(a.posY - b.posY, 2));
+}
+
+// Indica si un punto cae dentro de alguno de los poligonos proporcionados
+bool _puntoEnPoligonos(double x, double y, List<List<double>> poligonos) {
+  for (final List<double> poligono in poligonos) {
+    if (_puntoEnPoligono(x, y, poligono)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Indica si un punto cae dentro de un poligono plano [x1, y1, x2, y2, ...]
+bool _puntoEnPoligono(double x, double y, List<double> poligono) {
+  bool dentro = false;
+  int j = poligono.length - 2;
+  for (int i = 0; i < poligono.length; i += 2) {
+    final double xi = poligono[i];
+    final double yi = poligono[i + 1];
+    final double xj = poligono[j];
+    final double yj = poligono[j + 1];
+    if (((yi > y) != (yj > y)) &&
+        (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+      dentro = !dentro;
+    }
+    j = i;
+  }
+  return dentro;
+}
+
+// Indica si dos segmentos se cruzan estrictamente
+bool _segmentosSeCruzan(
+  double ax,
+  double ay,
+  double bx,
+  double by,
+  double cx,
+  double cy,
+  double dx,
+  double dy,
+) {
+  double cruce(double ox, double oy, double px, double py, double qx, double qy) {
+    return (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
+  }
+
+  final double d1 = cruce(cx, cy, dx, dy, ax, ay);
+  final double d2 = cruce(cx, cy, dx, dy, bx, by);
+  final double d3 = cruce(ax, ay, bx, by, cx, cy);
+  final double d4 = cruce(ax, ay, bx, by, dx, dy);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+      ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+// Indica si un segmento cruza un poligono o alguno de sus extremos queda dentro
+bool _segmentoCruzaPoligono(
+  double ax,
+  double ay,
+  double bx,
+  double by,
+  List<double> poligono,
+) {
+  if (_puntoEnPoligono(ax, ay, poligono) ||
+      _puntoEnPoligono(bx, by, poligono)) {
+    return true;
+  }
+  for (int i = 0; i < poligono.length; i += 2) {
+    final int j = (i + 2) % poligono.length;
+    if (_segmentosSeCruzan(
+      ax,
+      ay,
+      bx,
+      by,
+      poligono[i],
+      poligono[i + 1],
+      poligono[j],
+      poligono[j + 1],
+    )) {
+      return true;
+    }
+  }
+  return false;
 }
