@@ -518,6 +518,19 @@ class _InteractiveCampusMapSectionState
     return PuntoMapaUaa(puntos.last.posX, puntos.last.posY);
   }
 
+  // Calcula el punto de acceso del destino sobre el borde de su poligono, mirando hacia el pasillo previo
+  PuntoMapaUaa _puntoAccesoDestino(RutaPeatonalUaa ruta) {
+    final List<NodoPasilloUaa> puntos = ruta.puntosTrayecto;
+    if (puntos.length < 2) {
+      return PuntoMapaUaa(ruta.destino.posX, ruta.destino.posY);
+    }
+    final NodoPasilloUaa referencia = puntos[puntos.length - 2];
+    return puntoAccesoEnPoligono(
+      ruta.destino,
+      PuntoMapaUaa(referencia.posX, referencia.posY),
+    );
+  }
+
   // Etiqueta discreta con tiempo y distancia restante sobre el trazo de la ruta
   Widget _buildRouteInfoBubble({
     required RutaPeatonalUaa rutaActiva,
@@ -2995,6 +3008,8 @@ class _InteractiveCampusMapSectionState
         _ultimoImgW = imgW;
         _ultimoImgH = imgH;
 
+        final PuntoMapaUaa puntoDestino = _puntoAccesoDestino(rutaActiva);
+
         if (!_zoomInicialAplicado && availW > 100 && availH > 100) {
           _zoomInicialAplicado = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3173,24 +3188,21 @@ class _InteractiveCampusMapSectionState
                 if (rutaActiva.origen.idNodo != rutaActiva.destino.idNodo &&
                     _puntoServicioCercano == null)
                   Positioned(
-                    left:
-                        offsetX +
-                        (_puntoServicioCercano?.x ?? rutaActiva.destino.posX) *
-                            imgW -
-                        10,
-                    top:
-                        offsetY +
-                        (_puntoServicioCercano?.y ?? rutaActiva.destino.posY) *
-                            imgH -
-                        20,
-                    child: const IgnorePointer(
-                      child: Icon(
-                        Icons.location_on,
-                        size: 20,
-                        color: Color(0xFFEA4335),
-                        shadows: <Shadow>[
-                          Shadow(color: Colors.white, blurRadius: 2.5),
-                        ],
+                    left: offsetX + puntoDestino.x * imgW - 10,
+                    top: offsetY + puntoDestino.y * imgH - 20,
+                    child: IgnorePointer(
+                      child: Transform.scale(
+                        // Escala atenuada: el pin crece con el zoom, pero no al mismo ritmo que el mapa
+                        scale: math.pow(_escalaZoom, -0.6).toDouble(),
+                        alignment: Alignment.bottomCenter,
+                        child: const Icon(
+                          Icons.location_on,
+                          size: 20,
+                          color: Color(0xFFEA4335),
+                          shadows: <Shadow>[
+                            Shadow(color: Colors.white, blurRadius: 2.5),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -3236,6 +3248,41 @@ class _InteractiveCampusMapSectionState
       },
     );
   }
+}
+
+// Calcula el punto del borde del edificio mas cercano a la referencia (pasillo o acceso)
+PuntoMapaUaa puntoAccesoEnPoligono(
+  EdificioMapaUaa edificio,
+  PuntoMapaUaa referencia,
+) {
+  final List<PuntoMapaUaa> poligono = edificio.poligono;
+  if (poligono.length < 3) {
+    return PuntoMapaUaa(edificio.posX, edificio.posY);
+  }
+
+  PuntoMapaUaa mejorPunto = PuntoMapaUaa(edificio.posX, edificio.posY);
+  double mejorDistancia = double.infinity;
+  for (int i = 0; i < poligono.length; i++) {
+    final PuntoMapaUaa a = poligono[i];
+    final PuntoMapaUaa b = poligono[(i + 1) % poligono.length];
+    final double dx = b.x - a.x;
+    final double dy = b.y - a.y;
+    final double largo2 = dx * dx + dy * dy;
+    final double t = largo2 <= 1e-12
+        ? 0.0
+        : (((referencia.x - a.x) * dx + (referencia.y - a.y) * dy) / largo2)
+              .clamp(0.0, 1.0);
+    final double px = a.x + t * dx;
+    final double py = a.y + t * dy;
+    final double distancia = math.sqrt(
+      math.pow(px - referencia.x, 2) + math.pow(py - referencia.y, 2),
+    );
+    if (distancia < mejorDistancia) {
+      mejorDistancia = distancia;
+      mejorPunto = PuntoMapaUaa(px, py);
+    }
+  }
+  return mejorPunto;
 }
 
 // Resultado auxiliar del servicio mas cercano y su edificio de destino
@@ -4655,6 +4702,19 @@ class _VectorCampusOverlayPainter extends CustomPainter {
               Offset(offsetX + n.posX * imgW, offsetY + n.posY * imgH),
         )
         .toList();
+
+    // El trazo termina en el punto de acceso del destino para no atravesar el edificio ni su numero
+    if (puntos.length >= 2) {
+      final NodoPasilloUaa referencia = nodosRuta[nodosRuta.length - 2];
+      final PuntoMapaUaa acceso = puntoAccesoEnPoligono(
+        rutaActiva.destino,
+        PuntoMapaUaa(referencia.posX, referencia.posY),
+      );
+      puntos[puntos.length - 1] = Offset(
+        offsetX + acceso.x * imgW,
+        offsetY + acceso.y * imgH,
+      );
+    }
 
     // Si hay ubicacion en vivo (en area verde, pasillo o calle exterior), evita que la ruta entre al centro del edificio
     // de origen y salga haciendo un bucle; conecta el punto GPS en vivo directo al pasillo o acceso mas cercano.

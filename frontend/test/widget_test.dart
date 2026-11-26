@@ -366,4 +366,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test(
+    'A-05 ubica el marcador de destino en el borde del edificio y no en su centro',
+    () {
+      final EdificioMapaUaa biblioteca = const PortalRepository()
+          .obtenerEdificiosMapa(idCampus: 1)
+          .firstWhere((EdificioMapaUaa e) => e.idNodo == 'CEN-B-65');
+
+      // El pasillo de la Biblioteca (65) llega desde el sur
+      final PuntoMapaUaa acceso = puntoAccesoEnPoligono(
+        biblioteca,
+        const PuntoMapaUaa(0.468, 0.782),
+      );
+
+      expect(acceso.x, closeTo(0.468, 0.003));
+      expect(acceso.y, closeTo(0.779, 0.002));
+      expect(acceso.y, greaterThan(biblioteca.posY));
+      expect(acceso.x, isNot(equals(biblioteca.posX)));
+      expect(acceso.y, isNot(equals(biblioteca.posY)));
+    },
+  );
 }
