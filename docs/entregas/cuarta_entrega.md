@@ -29,7 +29,19 @@ Para registrar eventos de actividad, auditoría y entregas sin penalizar los tie
 
 ## 2. Generación Automatizada de 3 Gráficas y Endpoints de Reportería (Issue #27)
 
-*(Sección en progreso — se completará en el Paso 2).*
+Se desarrolló el motor de reportería visual `MatplotlibReportService` en `backend/src/services/matplotlib_report_service.py` y se expuso mediante el router modular `backend/src/api/routers/analitica.py` bajo `/api/v1/analitica`:
+
+1. **Gráfica 1 (`/api/v1/analitica/graficas/puntualidad` o `grafica-1`):**
+   - *Tasa de Puntualidad de Entregas (`A_TIEMPO` vs `TARDIA`) Comparativa por Campus (`Campus Central` vs `Campus Sur`)*.
+   - Muestra barras comparativas con conteos y porcentajes de puntualidad extraídos de la colección `eventos_entregas`.
+2. **Gráfica 2 (`/api/v1/analitica/graficas/carga-academica` o `grafica-2`):**
+   - *Distribución de Carga Académica por Materia y Departamento*.
+   - Muestra barras horizontales ordenadas por total de entregas y ponderación acumulada, diferenciadas cromáticamente por *Shard Key* (`id_campus`).
+3. **Gráfica 3 (`/api/v1/analitica/graficas/trafico-horario` o `grafica-3`):**
+   - *Picos de Tráfico y Concurrencia de Entregas por Franja Horaria (`00:00` a `23:00`)*.
+   - Muestra curva con área sombreada a lo largo de las 24 horas del día a partir de `telemetria_accesos`, resaltando la hora pico de saturación (`23:00`).
+4. **Formatos soportados en los endpoints:**
+   - `?formato=svg` (`image/svg+xml`), `?formato=png` (`image/png`) y `?formato=json` (`application/json`), además de filtrado opcional `?id_campus=1|2`.
 
 ---
 
@@ -40,4 +52,4 @@ En cumplimiento con el punto 4 de la **Carta Compromiso sobre el Uso de Intelige
 | Paso / Issue | Archivos Involucrados | Qué se realizó con apoyo de IA (Antigravity / Gemini) | Revisión y Validación de `@Gael1435` |
 | :--- | :--- | :--- | :--- |
 | **Paso 1 — Issue #25** (`[E4-ANALYTICS]`) | `backend/src/core/database_mongo.py`, `backend/src/services/mongo_aggregation_service.py`, `backend/tests/test_mongo_aggregations.py` | Implementación asistida del adaptador asíncrono `MongoAsyncClientAdapter` con `BackgroundTasks` y construcción de los 4 pipelines de agregación (`$match`, `$group`, `$project`, `$sort`) filtrables por *Shard Key* `id_campus`. | Verificación de emisión sin bloqueo, validación estricta `$jsonSchema` antes de encolar y ejecución de pruebas unitarias en `pytest`. |
-| **Paso 2 — Issue #27** (`[E4-ANALYTICS]`) | *(Pendiente)* | *(Se actualizará al concluir el Paso 2)* | *(Pendiente)* |
+| **Paso 2 — Issue #27** (`[E4-ANALYTICS]`) | `backend/src/services/matplotlib_report_service.py`, `backend/src/api/routers/analitica.py`, `backend/tests/test_matplotlib_reports.py` | Diseño asistido del generador de las 3 gráficas analíticas obligatorias (Puntualidad, Carga Académica y Picos de Tráfico Horario) con exportación dual en imagen (`SVG`/`PNG`) y `JSON`, y exposición en `/api/v1/analitica/graficas/{tipo}`. | Comprobación de encabezados, leyendas, etiquetas de ejes, respuestas HTTP (`200`, `202`, `400`, `404`) y suite `pytest`. |

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from src.api.routers import (
     academico_router,
+    analitica_router,
     health_router,
     informacion_router,
     pagos_router,
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     application.include_router(informacion_router, prefix=settings.api_v1_prefix)
     application.include_router(academico_router, prefix=settings.api_v1_prefix)
     application.include_router(pagos_router, prefix=settings.api_v1_prefix)
+    application.include_router(analitica_router, prefix=settings.api_v1_prefix)
 
     return application
 
