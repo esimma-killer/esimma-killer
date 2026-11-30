@@ -6,11 +6,11 @@ from fastapi.responses import JSONResponse
 
 from src.api.routers import (
     academico_router,
-    analitica_router,
     health_router,
     informacion_router,
     pagos_router,
 )
+from src.api.routers.analitica import router as analitica_router
 from src.core.config import get_settings
 from src.domain.exceptions import DominioError, RecursoNoEncontradoError
 

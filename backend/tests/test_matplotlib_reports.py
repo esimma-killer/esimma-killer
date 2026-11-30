@@ -8,11 +8,11 @@ from src.api.dependencies import (
     reset_services_for_testing,
 )
 from src.api.routers.analitica import (
+    EventoAnaliticoCreateRequest,
     obtener_grafica_analitica,
     obtener_metricas_consolidadas,
     registrar_evento_analitico,
 )
-from src.api.schemas import EventoAnaliticoCreateRequest
 from src.domain.exceptions import RecursoNoEncontradoError, ValidacionDominioError
 
 

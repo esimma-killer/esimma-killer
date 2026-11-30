@@ -238,25 +238,3 @@ class PagoResponse(BaseModel):
     referencia_bancaria: str
     fecha_creacion: str
     motivo_rechazo: str | None = None
-
-
-class EventoAnaliticoCreateRequest(BaseModel):
-    """Solicitud para emitir un evento documental asincrono hacia MongoDB."""
-
-    coleccion: str = Field(
-        default="logs_auditoria",
-        pattern=r"^(logs_auditoria|telemetria_accesos|eventos_entregas)$",
-        description="Coleccion destino en MongoDB.",
-    )
-    documento: dict[str, Any] = Field(
-        ...,
-        description="Documento JSON conforme al esquema de la coleccion.",
-    )
-
-
-class EventoAnaliticoResponse(BaseModel):
-    """Acuse de recibo no bloqueante (HTTP 202) del evento analitico."""
-
-    estado_emision: str
-    coleccion: str
-    timestamp_recepcion: str
