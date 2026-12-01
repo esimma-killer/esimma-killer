@@ -21,24 +21,28 @@ void main() {
 class EsimmaApp extends StatefulWidget {
   final AuthRepository? authRepository;
   final UsuarioSesion? sesionInicial;
+  final DateTime Function()? reloj;
 
   const EsimmaApp({
     super.key,
     this.authRepository,
     this.sesionInicial,
+    this.reloj,
   });
 
   @override
   State<EsimmaApp> createState() => _EsimmaAppState();
 }
 
-class _EsimmaAppState extends State<EsimmaApp> {
+class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   final WindowTitleService _windowTitleService = const WindowTitleService();
   late final AuthRepository _authRepository;
+  late final DateTime Function() _reloj;
 
   UsuarioSesion? _sesion;
   String? _moduloActivo;
   String? _mensajeSesionExpirada;
+  bool _cargandoInicial = true;
 
   bool _isDarkMode = false;
   bool _esProfesor = false;
@@ -48,13 +52,53 @@ class _EsimmaAppState extends State<EsimmaApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authRepository = widget.authRepository ?? MockAuthRepository();
+    _reloj = widget.reloj ?? DateTime.now;
     _sesion = widget.sesionInicial;
+    _cargandoInicial = widget.sesionInicial == null;
     if (_sesion != null) {
       _esProfesor = _sesion!.rolBackend != 'estudiante';
       _tabTitle = 'LumenUAA | ${_sesion!.rolEtiqueta} - Inicio';
     }
     _restaurarPreferenciasYSesion();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Revisa si la sesion expiro cuando el usuario regresa a la aplicacion
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _verificarVigenciaSesionActiva();
+    }
+  }
+
+  // Valida en tiempo de ejecucion si la sesion activa supero las 48 horas
+  Future<bool> _verificarVigenciaSesionActiva() async {
+    final UsuarioSesion? actual = _sesion;
+    if (actual == null) {
+      return false;
+    }
+    if (!actual.estaExpirada(_reloj())) {
+      return true;
+    }
+
+    await _authRepository.cerrarSesion();
+    if (!mounted) {
+      return false;
+    }
+    setState(() {
+      _sesion = null;
+      _moduloActivo = null;
+      _mensajeSesionExpirada = 'Tu sesion expiro. Inicia sesion nuevamente.';
+    });
+    _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    return false;
   }
 
   // Restaura automaticamente el tema de la sesion anterior y la sesion vigente de 48h
@@ -67,14 +111,16 @@ class _EsimmaAppState extends State<EsimmaApp> {
     }
 
     setState(() {
+      _cargandoInicial = false;
       if (temaGuardado != null) {
         _isDarkMode = temaGuardado;
       }
-      if (sesionGuardada != null) {
+      if (sesionGuardada != null && !sesionGuardada.estaExpirada(_reloj())) {
         _sesion = sesionGuardada;
         _esProfesor = sesionGuardada.rolBackend != 'estudiante';
         _mensajeSesionExpirada = null;
-      } else if (_authRepository.ultimaSesionExpiro) {
+      } else if (_authRepository.ultimaSesionExpiro ||
+          (sesionGuardada != null && sesionGuardada.estaExpirada(_reloj()))) {
         _sesion = null;
         _mensajeSesionExpirada = 'Tu sesion expiro. Inicia sesion nuevamente.';
       }
@@ -120,13 +166,14 @@ class _EsimmaAppState extends State<EsimmaApp> {
     if (vista != null && vista.isNotEmpty) {
       _vistaActual = vista;
     }
-    final String rol = _esProfesor ? 'Profesor' : 'Alumno';
+    final String rol = _sesion?.rolEtiqueta ?? (_esProfesor ? 'Profesor' : 'Alumno');
     _aplicarTituloDirecto('LumenUAA | $rol - $_vistaActual');
   }
 
-  // Abre directamente el panel del modulo sin pedir otro login porque ya existe sesion activa
-  void _abrirModuloAutenticado(String destino) {
-    if (_sesion == null) {
+  // Abre directamente el panel del modulo validando primero que la sesion siga vigente
+  Future<void> _abrirModuloAutenticado(String destino) async {
+    final bool vigente = await _verificarVigenciaSesionActiva();
+    if (!vigente || !mounted || _sesion == null) {
       return;
     }
     setState(() {
@@ -161,8 +208,20 @@ class _EsimmaAppState extends State<EsimmaApp> {
     _aplicarTituloDirecto('LumenUAA | Portal Academico');
   }
 
-  // Construye la pantalla activa: Login es siempre la puerta de entrada sin sesion
+  // Construye la pantalla activa evitando parpadeo inicial del login al restaurar sesion
   Widget _construirPantallaActiva() {
+    if (_cargandoInicial) {
+      return const Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
     if (_sesion == null) {
       return LoginScreen(
         authRepository: _authRepository,
@@ -195,7 +254,7 @@ class _EsimmaAppState extends State<EsimmaApp> {
       onRoleChanged: (bool esProfesor) =>
           _actualizarTitulo(esProfesor: esProfesor),
       onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
-      onLoginRequested: _abrirModuloAutenticado,
+      onLoginRequested: (String destino) => _abrirModuloAutenticado(destino),
     );
   }
 

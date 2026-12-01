@@ -3,7 +3,9 @@ import 'package:esimma_frontend/core/theme/app_colors.dart';
 import 'package:esimma_frontend/core/theme/app_theme.dart';
 import 'package:esimma_frontend/data/repositories/auth_repository.dart';
 import 'package:esimma_frontend/data/repositories/mock_auth_repository.dart';
+import 'package:esimma_frontend/domain/entities/portal_models.dart';
 import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
+import 'package:esimma_frontend/domain/exceptions/auth_exception.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/screens/login_screen.dart';
 import 'package:flutter/material.dart';
@@ -497,6 +499,247 @@ void main() {
           );
           expect(errorText.style?.color, AppColors.statusError);
         }
+      },
+    );
+
+    test(
+      'Aplica retardo progresivo exponencial y bloqueo temporal progresivo ante fuerza bruta',
+      () async {
+        DateTime relojActual = DateTime(2026, 12, 1, 10, 0, 0);
+        final MockAuthRepository repoConLatencia = MockAuthRepository(
+          storage: SessionStorage(
+            store: _MemoriaSecureStore(),
+            reloj: () => relojActual,
+          ),
+          latenciaSimulada: const Duration(milliseconds: 10),
+          reloj: () => relojActual,
+        );
+
+        const String correo = 'al123456@edu.uaa.mx';
+
+        // Antes de fallar: retardo base 1x (10ms)
+        expect(
+          repoConLatencia.calcularRetardoProgresivo(correo),
+          const Duration(milliseconds: 10),
+        );
+
+        // 4 intentos fallidos consecutivos duplican el retardo exponencialmente: 20, 40, 80, 160ms
+        for (int intento = 1; intento <= 4; intento++) {
+          await expectLater(
+            repoConLatencia.solicitarDesafioMfa(
+              correo: correo,
+              password: 'ClaveIncorrecta$intento',
+            ),
+            throwsA(isA<AuthException>()),
+          );
+          expect(
+            repoConLatencia.calcularRetardoProgresivo(correo),
+            Duration(milliseconds: 10 * (1 << intento)),
+          );
+        }
+
+        // El 5to intento fallido activa bloqueo temporal de 30 segundos
+        await expectLater(
+          repoConLatencia.solicitarDesafioMfa(
+            correo: correo,
+            password: 'ClaveIncorrecta5',
+          ),
+          throwsA(
+            predicate<AuthException>(
+              (AuthException e) => e.message.contains('Espera 30 segundos'),
+            ),
+          ),
+        );
+
+        // Incluso con la contrasena correcta, sigue bloqueado mientras no pasen los 30s
+        relojActual = relojActual.add(const Duration(seconds: 10));
+        await expectLater(
+          repoConLatencia.solicitarDesafioMfa(
+            correo: correo,
+            password: 'Alumno123!',
+          ),
+          throwsA(
+            predicate<AuthException>(
+              (AuthException e) => e.message.contains('Espera 20 segundos'),
+            ),
+          ),
+        );
+
+        // Pasados los 30s permite autenticar correctamente y reinicia los contadores
+        relojActual = relojActual.add(const Duration(seconds: 25));
+        final DesafioMfa desafio = await repoConLatencia.solicitarDesafioMfa(
+          correo: correo,
+          password: 'Alumno123!',
+        );
+        expect(desafio.correoInstitucional, correo);
+        expect(repoConLatencia.intentosFallidosPara(correo), 0);
+        expect(
+          repoConLatencia.calcularRetardoProgresivo(correo),
+          const Duration(milliseconds: 10),
+        );
+      },
+    );
+
+    testWidgets(
+      'Valida campos vacios, desactiva autocorreccion y limpia contrasena al cancelar MFA',
+      (WidgetTester tester) async {
+        final MockAuthRepository repo = crearRepositorioPrueba();
+
+        await tester.pumpWidget(
+          envolverLogin(repository: repo, onLoginExitoso: (_) {}),
+        );
+
+        // Verifica AutofillGroup y teclado endurecido
+        expect(find.byType(AutofillGroup), findsOneWidget);
+        final TextField correoField = tester.widget<TextField>(
+          find.byKey(const Key('login-correo-field')),
+        );
+        final TextField claveField = tester.widget<TextField>(
+          find.byKey(const Key('login-clave-field')),
+        );
+        expect(correoField.autocorrect, isFalse);
+        expect(correoField.enableSuggestions, isFalse);
+        expect(claveField.autocorrect, isFalse);
+        expect(claveField.enableSuggestions, isFalse);
+
+        // Campos vacios muestran mensaje claro sin tachar de formato invalido
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Ingresa tu correo institucional.'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('login-correo-field')),
+          'al123456@edu.uaa.mx',
+        );
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Ingresa tu contrasena.'), findsOneWidget);
+
+        // Muestra contrasena, avanza a MFA y cancela: debe volver limpia y oculta
+        await tester.enterText(
+          find.byKey(const Key('login-clave-field')),
+          'Alumno123!',
+        );
+        await tester.tap(find.byKey(const Key('login-toggle-password')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Microsoft Authenticator'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('mfa-cancel-button')));
+        await tester.pumpAndSettle();
+
+        final TextField claveDespues = tester.widget<TextField>(
+          find.byKey(const Key('login-clave-field')),
+        );
+        expect(claveDespues.controller?.text, isEmpty);
+        expect(claveDespues.obscureText, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Desafio MFA expirado tras 2 minutos regresa al login con aviso claro',
+      (WidgetTester tester) async {
+        DateTime relojActual = DateTime(2026, 12, 1, 10, 0, 0);
+        final MockAuthRepository repo = crearRepositorioPrueba(
+          reloj: () => relojActual,
+        );
+        UsuarioSesion? sesionRecibida;
+
+        await tester.pumpWidget(
+          envolverLogin(
+            repository: repo,
+            onLoginExitoso: (UsuarioSesion s) => sesionRecibida = s,
+          ),
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('login-correo-field')),
+          'al123456@edu.uaa.mx',
+        );
+        await tester.enterText(
+          find.byKey(const Key('login-clave-field')),
+          'Alumno123!',
+        );
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Microsoft Authenticator'), findsOneWidget);
+
+        // Avanza 3 minutos (> 2 minutos de vigencia MFA)
+        relojActual = relojActual.add(const Duration(minutes: 3));
+        await tester.tap(find.byKey(const Key('mfa-approve-button')));
+        await tester.pumpAndSettle();
+
+        expect(sesionRecibida, isNull);
+        expect(find.text('Microsoft Authenticator'), findsNothing);
+        expect(
+          find.text(
+            'La solicitud de verificacion expiro. Inicia sesion nuevamente.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Alumno autenticado no puede cambiar a Profesor y la sesion expirada en ejecucion vuelve a login',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(820, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final _MemoriaSecureStore store = _MemoriaSecureStore();
+        DateTime relojActual = DateTime(2026, 12, 1, 10, 0, 0);
+        final MockAuthRepository repo = crearRepositorioPrueba(
+          store: store,
+          reloj: () => relojActual,
+        );
+
+        await tester.pumpWidget(
+          EsimmaApp(authRepository: repo, reloj: () => relojActual),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('login-correo-field')),
+          'al123456@edu.uaa.mx',
+        );
+        await tester.enterText(
+          find.byKey(const Key('login-clave-field')),
+          'Alumno123!',
+        );
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('mfa-approve-button')));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Abre el menu de cuenta: debe mostrar correo y Cerrar sesion, sin perfiles de profesor
+        await tester.tap(
+          find.byWidgetPredicate(
+            (Widget widget) => widget is PopupMenuButton<SesionUsuarioUaa>,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('al123456@edu.uaa.mx'), findsOneWidget);
+        expect(find.text('Cerrar sesion'), findsOneWidget);
+        expect(find.textContaining('Prof.'), findsNothing);
+
+        // Cierra el menu desplegable tocando fuera
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Avanza 49 horas con la app abierta y pulsa E-SIIMA: debe expulsar al login
+        relojActual = relojActual.add(const Duration(hours: 49));
+        await tester.tap(find.text('E-SIIMA').first);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bienvenido'), findsOneWidget);
+        expect(
+          find.text('Tu sesion expiro. Inicia sesion nuevamente.'),
+          findsOneWidget,
+        );
       },
     );
   });

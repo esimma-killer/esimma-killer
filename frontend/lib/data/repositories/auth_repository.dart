@@ -31,13 +31,21 @@ class DesafioMfa {
   final String rolBackend;
   final int? idCampus;
   final String codigoVerificacion;
+  final DateTime expiraEn;
 
   const DesafioMfa({
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
     required this.codigoVerificacion,
+    required this.expiraEn,
   });
+
+  // Indica si la solicitud de verificacion ya supero su vigencia
+  bool estaExpirado([DateTime? referencia]) {
+    final DateTime ahora = referencia ?? DateTime.now();
+    return !expiraEn.isAfter(ahora);
+  }
 }
 
 // Contrato de autenticacion del cliente Flutter.

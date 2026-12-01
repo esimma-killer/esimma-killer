@@ -18,10 +18,17 @@ class _UsuarioDemo {
   });
 }
 
-// Implementacion mock de autenticacion alineada al contrato del issue #19 con MFA demo
+// Implementacion mock de autenticacion alineada al contrato del issue #19
+// Incluye retardo progresivo exponencial, bloqueo temporal ante fuerza bruta y MFA demo
 class MockAuthRepository implements AuthRepository {
   static const Duration duracionSesion = Duration(hours: 48);
+  static const Duration duracionDesafioMfa = Duration(minutes: 2);
+  static const int maxIntentosAntesBloqueo = 5;
+  static const Duration bloqueoBase = Duration(seconds: 30);
+  static const Duration topeRetardoProgresivo = Duration(seconds: 8);
 
+  // Credenciales de demostracion exclusivas del mock de desarrollo (Issue #22).
+  // En el Issue #30 se reemplaza este repositorio por HttpAuthRepository contra /api/v1/auth/login.
   static const Map<String, _UsuarioDemo> _usuariosDemo = <String, _UsuarioDemo>{
     'alumno.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'alumno.central@edu.uaa.mx',
@@ -59,6 +66,11 @@ class MockAuthRepository implements AuthRepository {
   final Duration latenciaSimulada;
   final DateTime Function() _reloj;
 
+  // Contadores en memoria para contencion de fuerza bruta por correo normalizado
+  final Map<String, int> _intentosFallidos = <String, int>{};
+  final Map<String, DateTime> _bloqueadoHasta = <String, DateTime>{};
+  final Map<String, int> _ciclosBloqueo = <String, int>{};
+
   MockAuthRepository({
     SessionStorage? storage,
     this.latenciaSimulada = const Duration(milliseconds: 400),
@@ -68,6 +80,50 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   bool get ultimaSesionExpiro => _storage.ultimaSesionExpiro;
+
+  // Calcula el retardo progresivo exponencial (backoff) segun los fallos acumulados
+  Duration calcularRetardoProgresivo(String correo) {
+    final String clave = correo.trim().toLowerCase();
+    if (latenciaSimulada <= Duration.zero) {
+      return Duration.zero;
+    }
+    final int fallos = _intentosFallidos[clave] ?? 0;
+    final int factor = 1 << fallos.clamp(0, 4);
+    final int millis = latenciaSimulada.inMilliseconds * factor;
+    final int topeMillis = topeRetardoProgresivo.inMilliseconds;
+    return Duration(milliseconds: millis > topeMillis ? topeMillis : millis);
+  }
+
+  // Devuelve cuantos intentos fallidos consecutivos tiene registrados una cuenta
+  int intentosFallidosPara(String correo) {
+    return _intentosFallidos[correo.trim().toLowerCase()] ?? 0;
+  }
+
+  // Registra un fallo y activa bloqueo temporal progresivo al llegar al limite
+  void _registrarIntentoFallido(String correoNormalizado, DateTime ahora) {
+    final int nuevosIntentos = (_intentosFallidos[correoNormalizado] ?? 0) + 1;
+    if (nuevosIntentos >= maxIntentosAntesBloqueo) {
+      final int ciclo = _ciclosBloqueo[correoNormalizado] ?? 0;
+      final int multiplicador = 1 << ciclo.clamp(0, 3);
+      final Duration duracionBloqueo = Duration(
+        seconds: bloqueoBase.inSeconds * multiplicador,
+      );
+      _bloqueadoHasta[correoNormalizado] = ahora.add(duracionBloqueo);
+      _ciclosBloqueo[correoNormalizado] = ciclo + 1;
+      _intentosFallidos[correoNormalizado] = 0;
+      throw AuthException(
+        'Demasiados intentos fallidos. Espera ${duracionBloqueo.inSeconds} segundos antes de volver a intentar.',
+      );
+    }
+    _intentosFallidos[correoNormalizado] = nuevosIntentos;
+  }
+
+  // Reinicia los contadores de proteccion al autenticar correctamente
+  void _limpiarProteccionFuerzaBruta(String correoNormalizado) {
+    _intentosFallidos.remove(correoNormalizado);
+    _bloqueadoHasta.remove(correoNormalizado);
+    _ciclosBloqueo.remove(correoNormalizado);
+  }
 
   // Genera un numero de verificacion de dos digitos para simular Microsoft Authenticator
   String _generarCodigoVerificacion(DateTime ahora, String correo) {
@@ -80,36 +136,59 @@ class MockAuthRepository implements AuthRepository {
     return numero.toString();
   }
 
-  // Valida correo normalizado y contrasena sensible a mayusculas para generar el desafio MFA
+  // Valida credenciales aplicando bloqueo temporal y retardo progresivo exponencial
   @override
   Future<DesafioMfa> solicitarDesafioMfa({
     required String correo,
     required String password,
   }) async {
-    if (latenciaSimulada > Duration.zero) {
-      await Future<void>.delayed(latenciaSimulada);
+    final String correoNormalizado = correo.trim().toLowerCase();
+    final DateTime ahora = _reloj();
+
+    final DateTime? finBloqueo = _bloqueadoHasta[correoNormalizado];
+    if (finBloqueo != null) {
+      if (ahora.isBefore(finBloqueo)) {
+        final int segundosRestantes = finBloqueo
+            .difference(ahora)
+            .inSeconds
+            .clamp(1, 3600);
+        throw AuthException(
+          'Demasiados intentos fallidos. Espera $segundosRestantes segundos antes de volver a intentar.',
+        );
+      }
+      _bloqueadoHasta.remove(correoNormalizado);
     }
 
-    final String correoNormalizado = correo.trim().toLowerCase();
+    final Duration retardo = calcularRetardoProgresivo(correoNormalizado);
+    if (retardo > Duration.zero) {
+      await Future<void>.delayed(retardo);
+    }
+
     if (!esCorreoInstitucionalAprobado(correoNormalizado)) {
       throw const AuthException('Correo institucional no valido.');
     }
 
     final _UsuarioDemo? usuario = _usuariosDemo[correoNormalizado];
     if (usuario == null || usuario.password != password) {
+      _registrarIntentoFallido(correoNormalizado, _reloj());
       throw const AuthException('Correo o contrasena incorrectos.');
     }
 
-    final DateTime ahora = _reloj();
+    _limpiarProteccionFuerzaBruta(correoNormalizado);
+    final DateTime marcaActual = _reloj();
     return DesafioMfa(
       correoInstitucional: usuario.correo,
       rolBackend: usuario.rolBackend,
       idCampus: usuario.idCampus,
-      codigoVerificacion: _generarCodigoVerificacion(ahora, usuario.correo),
+      codigoVerificacion: _generarCodigoVerificacion(
+        marcaActual,
+        usuario.correo,
+      ),
+      expiraEn: marcaActual.add(duracionDesafioMfa),
     );
   }
 
-  // Completa la autenticacion tras la aprobacion simulada y guarda la sesion por 48 horas
+  // Completa la autenticacion si el desafio MFA sigue vigente y guarda la sesion por 48 horas
   @override
   Future<UsuarioSesion> confirmarDesafioMfa(DesafioMfa desafio) async {
     if (latenciaSimulada > Duration.zero) {
@@ -117,6 +196,12 @@ class MockAuthRepository implements AuthRepository {
     }
 
     final DateTime ahora = _reloj();
+    if (desafio.estaExpirado(ahora)) {
+      throw const AuthException(
+        'La solicitud de verificacion expiro. Inicia sesion nuevamente.',
+      );
+    }
+
     final UsuarioSesion sesion = UsuarioSesion(
       correoInstitucional: desafio.correoInstitucional,
       rolBackend: desafio.rolBackend,

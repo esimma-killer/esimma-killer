@@ -177,7 +177,20 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     if (auth == null) {
       return _perfilesDisponibles.first;
     }
-    final bool buscaDocente = auth.rolBackend != 'estudiante';
+    if (auth.rolBackend == 'coordinador') {
+      final SesionUsuarioUaa baseDocente = _perfilesDisponibles.firstWhere(
+        (SesionUsuarioUaa perfil) => perfil.esProfesor,
+        orElse: () => _perfilesDisponibles.first,
+      );
+      return SesionUsuarioUaa(
+        nombre: 'Administrativo UAA',
+        identificador: auth.correoInstitucional,
+        esProfesor: true,
+        idCampusOrigen: auth.idCampus ?? 1,
+        resumenDiario: baseDocente.resumenDiario,
+      );
+    }
+    final bool buscaDocente = auth.rolBackend == 'profesor';
     for (final SesionUsuarioUaa perfil in _perfilesDisponibles) {
       if (perfil.esProfesor == buscaDocente) {
         return perfil;
@@ -1001,17 +1014,18 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     );
   }
 
-  // Selector de sesion que muestra el nombre del usuario y despliega su nombre e ID
+  // Selector de sesion que muestra la cuenta autenticada sin permitir cambio de rol
   Widget _buildSessionSelectorPill({bool compact = false}) {
+    final bool estaAutenticado = widget.usuarioAutenticado != null;
     return PopupMenuButton<SesionUsuarioUaa>(
-      tooltip: 'Cambiar sesion detectada (Alumno / Docente)',
+      tooltip: estaAutenticado
+          ? 'Cuenta autenticada y cierre de sesion'
+          : 'Cambiar sesion detectada (Alumno / Docente)',
       onSelected: _cambiarSesionDetectada,
       itemBuilder: (BuildContext context) {
         final List<PopupMenuEntry<SesionUsuarioUaa>> items =
             <PopupMenuEntry<SesionUsuarioUaa>>[
-              if (widget.usuarioAutenticado != null) ...<
-                PopupMenuEntry<SesionUsuarioUaa>
-              >[
+              if (estaAutenticado) ...<PopupMenuEntry<SesionUsuarioUaa>>[
                 PopupMenuItem<SesionUsuarioUaa>(
                   enabled: false,
                   child: Column(
@@ -1031,14 +1045,14 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
                     ],
                   ),
                 ),
-                const PopupMenuDivider(),
+              ] else ...<PopupMenuEntry<SesionUsuarioUaa>>[
+                ..._perfilesDisponibles.map((SesionUsuarioUaa sesion) {
+                  return PopupMenuItem<SesionUsuarioUaa>(
+                    value: sesion,
+                    child: Text('${sesion.nombre} (${sesion.identificador})'),
+                  );
+                }),
               ],
-              ..._perfilesDisponibles.map((SesionUsuarioUaa sesion) {
-                return PopupMenuItem<SesionUsuarioUaa>(
-                  value: sesion,
-                  child: Text('${sesion.nombre} (${sesion.identificador})'),
-                );
-              }),
               if (widget.onCerrarSesion != null) ...<
                 PopupMenuEntry<SesionUsuarioUaa>
               >[

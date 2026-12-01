@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
@@ -45,10 +46,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _claveController.clear();
     _correoController.dispose();
     _claveController.dispose();
     _claveFocusNode.dispose();
     super.dispose();
+  }
+
+  // Limpia la contrasena de memoria y oculta su visibilidad por seguridad
+  void _limpiarCampoContrasena() {
+    _claveController.clear();
+    _claveVisible = false;
   }
 
   // Valida credenciales y solicita el paso de verificacion simulado con Microsoft Authenticator
@@ -60,10 +68,26 @@ class _LoginScreenState extends State<LoginScreen> {
     final String correo = _correoController.text.trim().toLowerCase();
     final String clave = _claveController.text;
 
+    if (correo.isEmpty) {
+      setState(() {
+        _correoError = 'Ingresa tu correo institucional.';
+        _error = '';
+      });
+      return;
+    }
+
     if (!esCorreoInstitucionalAprobado(correo)) {
       setState(() {
         _correoError = 'Correo institucional no valido.';
         _error = '';
+      });
+      return;
+    }
+
+    if (clave.isEmpty) {
+      setState(() {
+        _correoError = '';
+        _error = 'Ingresa tu contrasena.';
       });
       return;
     }
@@ -92,6 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       setState(() {
         _cargando = false;
+        _limpiarCampoContrasena();
         _desafioMfa = desafio;
       });
     } on AuthException catch (excepcion) {
@@ -134,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       setState(() {
         _cargando = false;
+        _limpiarCampoContrasena();
       });
       widget.onLoginExitoso(sesion);
     } on AuthException catch (excepcion) {
@@ -142,6 +168,8 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       setState(() {
         _cargando = false;
+        _desafioMfa = null;
+        _limpiarCampoContrasena();
         _error = excepcion.message;
       });
     } catch (_) {
@@ -155,7 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // Regresa al formulario de credenciales para cambiar de cuenta
+  // Regresa al formulario de credenciales limpiando la contrasena previa
   void _cancelarDesafioMfa() {
     if (_cargando) {
       return;
@@ -163,6 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _desafioMfa = null;
       _error = '';
+      _limpiarCampoContrasena();
     });
   }
 
@@ -182,147 +211,158 @@ class _LoginScreenState extends State<LoginScreen> {
     required Color fieldFillColor,
     required Color primaryColor,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (widget.mensajeSesionExpirada != null &&
-            widget.mensajeSesionExpirada!.isNotEmpty) ...<Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: fieldFillColor,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: borderColor),
-            ),
-            child: Text(
-              widget.mensajeSesionExpirada!,
-              style: theme.textTheme.bodySmall?.copyWith(color: textPrimary),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        TextField(
-          key: const Key('login-correo-field'),
-          controller: _correoController,
-          enabled: !_cargando,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          autofillHints: const <String>[AutofillHints.email],
-          onChanged: (_) {
-            if (_correoError.isNotEmpty || _error.isNotEmpty) {
-              setState(() {
-                _correoError = '';
-                _error = '';
-              });
-            }
-          },
-          onSubmitted: (_) => _claveFocusNode.requestFocus(),
-          decoration: InputDecoration(
-            labelText: 'Correo institucional',
-            errorText: _correoError.isNotEmpty ? _correoError : null,
-            errorStyle: const TextStyle(color: AppColors.statusError),
-            errorMaxLines: 2,
-            prefixIcon: const Icon(Icons.mail_outline),
-            filled: true,
-            fillColor: fieldFillColor,
-            border: _construirBordeCampo(borderColor),
-            enabledBorder: _construirBordeCampo(borderColor),
-            focusedBorder: _construirBordeCampo(primaryColor, width: 1.5),
-            errorBorder: _construirBordeCampo(AppColors.statusError),
-            focusedErrorBorder: _construirBordeCampo(
-              AppColors.statusError,
-              width: 1.5,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('login-clave-field'),
-          controller: _claveController,
-          focusNode: _claveFocusNode,
-          enabled: !_cargando,
-          obscureText: !_claveVisible,
-          maxLength: 128,
-          textInputAction: TextInputAction.done,
-          autofillHints: const <String>[AutofillHints.password],
-          onChanged: (_) {
-            if (_error.isNotEmpty) {
-              setState(() {
-                _error = '';
-              });
-            }
-          },
-          onSubmitted: (_) => _iniciarSesion(),
-          decoration: InputDecoration(
-            labelText: 'Contrasena',
-            counterText: '',
-            prefixIcon: const Icon(Icons.lock_outline),
-            suffixIcon: IconButton(
-              key: const Key('login-toggle-password'),
-              onPressed: _cargando
-                  ? null
-                  : () {
-                      setState(() {
-                        _claveVisible = !_claveVisible;
-                      });
-                    },
-              tooltip: _claveVisible
-                  ? 'Ocultar contrasena'
-                  : 'Mostrar contrasena',
-              icon: Icon(
-                _claveVisible
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-              ),
-            ),
-            filled: true,
-            fillColor: fieldFillColor,
-            border: _construirBordeCampo(borderColor),
-            enabledBorder: _construirBordeCampo(borderColor),
-            focusedBorder: _construirBordeCampo(primaryColor, width: 1.5),
-          ),
-        ),
-        if (_error.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12),
-          Text(
-            _error,
-            key: const Key('login-error-text'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.statusError,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-        const SizedBox(height: 20),
-        SizedBox(
-          height: 46,
-          child: FilledButton(
-            key: const Key('login-submit-button'),
-            onPressed: _cargando ? null : _iniciarSesion,
-            style: FilledButton.styleFrom(
-              elevation: 0,
-              backgroundColor: primaryColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.mensajeSesionExpirada != null &&
+              widget.mensajeSesionExpirada!.isNotEmpty) ...<Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: fieldFillColor,
                 borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: borderColor),
+              ),
+              child: Text(
+                widget.mensajeSesionExpirada!,
+                style: theme.textTheme.bodySmall?.copyWith(color: textPrimary),
               ),
             ),
-            child: _cargando
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text(
-                    'Iniciar sesion',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+            const SizedBox(height: 16),
+          ],
+          TextField(
+            key: const Key('login-correo-field'),
+            controller: _correoController,
+            enabled: !_cargando,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            enableSuggestions: false,
+            spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.deny(RegExp(r'\s')),
+            ],
+            autofillHints: const <String>[AutofillHints.email],
+            onChanged: (_) {
+              if (_correoError.isNotEmpty || _error.isNotEmpty) {
+                setState(() {
+                  _correoError = '';
+                  _error = '';
+                });
+              }
+            },
+            onSubmitted: (_) => _claveFocusNode.requestFocus(),
+            decoration: InputDecoration(
+              labelText: 'Correo institucional',
+              errorText: _correoError.isNotEmpty ? _correoError : null,
+              errorStyle: const TextStyle(color: AppColors.statusError),
+              errorMaxLines: 2,
+              prefixIcon: const Icon(Icons.mail_outline),
+              filled: true,
+              fillColor: fieldFillColor,
+              border: _construirBordeCampo(borderColor),
+              enabledBorder: _construirBordeCampo(borderColor),
+              focusedBorder: _construirBordeCampo(primaryColor, width: 1.5),
+              errorBorder: _construirBordeCampo(AppColors.statusError),
+              focusedErrorBorder: _construirBordeCampo(
+                AppColors.statusError,
+                width: 1.5,
+              ),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('login-clave-field'),
+            controller: _claveController,
+            focusNode: _claveFocusNode,
+            enabled: !_cargando,
+            obscureText: !_claveVisible,
+            autocorrect: false,
+            enableSuggestions: false,
+            spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+            maxLength: 128,
+            textInputAction: TextInputAction.done,
+            autofillHints: const <String>[AutofillHints.password],
+            onChanged: (_) {
+              if (_error.isNotEmpty) {
+                setState(() {
+                  _error = '';
+                });
+              }
+            },
+            onSubmitted: (_) => _iniciarSesion(),
+            decoration: InputDecoration(
+              labelText: 'Contrasena',
+              counterText: '',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                key: const Key('login-toggle-password'),
+                onPressed: _cargando
+                    ? null
+                    : () {
+                        setState(() {
+                          _claveVisible = !_claveVisible;
+                        });
+                      },
+                tooltip: _claveVisible
+                    ? 'Ocultar contrasena'
+                    : 'Mostrar contrasena',
+                icon: Icon(
+                  _claveVisible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+              filled: true,
+              fillColor: fieldFillColor,
+              border: _construirBordeCampo(borderColor),
+              enabledBorder: _construirBordeCampo(borderColor),
+              focusedBorder: _construirBordeCampo(primaryColor, width: 1.5),
+            ),
+          ),
+          if (_error.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            Text(
+              _error,
+              key: const Key('login-error-text'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.statusError,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 46,
+            child: FilledButton(
+              key: const Key('login-submit-button'),
+              onPressed: _cargando ? null : _iniciarSesion,
+              style: FilledButton.styleFrom(
+                elevation: 0,
+                backgroundColor: primaryColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              child: _cargando
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Iniciar sesion',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -463,7 +503,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Verificacion en dos pasos simulada solo para demostracion.',
+          'Solicitud valida por 2 minutos. Verificacion simulada solo para demostracion.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(color: textSecondary),
         ),

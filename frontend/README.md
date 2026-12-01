@@ -119,9 +119,10 @@ La pantalla de inicio de sesion unificado (`LoginScreen`) es la puerta de entrad
 
 - **Dominio permitido:** exclusivamente correos institucionales terminados en `@edu.uaa.mx` (normalizados con `trim()` y `toLowerCase()`).
 - **Sin seleccion manual de rol ni campus:** ambos valores se deducen automaticamente del usuario autenticado (`estudiante` -> Alumno, `profesor` -> Docente, `coordinador` -> Administrativo).
-- **Verificacion en dos pasos (demo):** tras validar credenciales se muestra un paso simulado de **Microsoft Authenticator** con coincidencia de numero de dos digitos solo para demostracion.
+- **Verificacion en dos pasos (demo):** tras validar credenciales se muestra un paso simulado de **Microsoft Authenticator** con coincidencia de numero de dos digitos (vigencia de 2 minutos) solo para demostracion.
+- **Proteccion contra fuerza bruta:** cada intento fallido consecutivo duplica el tiempo de procesamiento (retardo progresivo exponencial hasta 8 segundos) y, al acumular 5 intentos fallidos, bloquea temporalmente la cuenta con enfriamiento progresivo (30s, 60s, 120s, 240s).
 - **Persistencia de sesion y tema:** se guarda mediante `shared_preferences` (`auth_email`, `auth_role`, `auth_campus`, `auth_token`, `auth_expira` y `pref_dark_mode`) para mantener compatibilidad directa en Web, Android, Windows y Linux sin requerir C++ ATL. Nunca se almacena la contrasena. La preferencia de modo oscuro se aplica automaticamente al iniciar o cerrar sesion.
-- **Vigencia del token mock:** los tokens generados localmente tienen formato `mock-<rol>-<campus>-<millis>` y expiran automaticamente a las **48 horas**; al expirar, el almacenamiento de sesion se limpia y la app vuelve al login.
+- **Vigencia del token mock:** los tokens generados localmente tienen formato `mock-<rol>-<campus>-<millis>` y expiran automaticamente a las **48 horas** (validado al iniciar, al reanudar la app y al abrir modulos); al expirar, el almacenamiento de sesion se limpia y la app vuelve al login.
 
 ### Credenciales mock de prueba
 
