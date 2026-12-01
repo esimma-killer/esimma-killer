@@ -36,7 +36,7 @@ if [[ "${HTTP_CODE}" != "301" ]]; then
   echo "[ERROR] Se esperaba redireccion HTTP 301 y se obtuvo ${HTTP_CODE}."
   exit 1
 fi
-curl --cacert "${CA_CERT}" -fsSI "${HTTPS_URL}" | grep -iq "strict-transport-security"
+curl --cacert "${CA_CERT}" -fsS -D - -o /dev/null "${HTTPS_URL}" | grep -iq "strict-transport-security"
 echo "[OK] Redireccion HTTP 301 y cabecera Strict-Transport-Security (HSTS) activas."
 
 PG_CENTRAL_SSL="$(docker compose -f "${COMPOSE_FILE}" exec -T postgres-central psql -U esimma_user -d esimma_central -tAc "SHOW ssl;")"
