@@ -208,13 +208,39 @@ class GeolocationServiceUaa {
     }
 
     if (idCampusActivo == 1) {
-      // Transformacion afin calibrada con el plano DGIU de Campus Central (rotado ~28 grados respecto al Norte)
-      // Centro de referencia: Acceso Principal Av. Universidad (21.9117, -102.3164) -> (0.435, 0.942)
-      final double dLat = latitud - 21.9117;
-      final double dLng = longitud - (-102.3164);
+      // Homografia ajustada por minimos cuadrados (DLT) a partir de las 6 entradas
+      // oficiales de Campus Central (latitud/longitud real <-> posicion normalizada del plano DGIU).
+      // Corrige la perspectiva del plano y reduce el error en el interior del campus respecto al
+      // modelo afin anterior. Coordenadas normalizadas respecto del centro de las entradas.
+      const double latCentro = 21.9131666667;
+      const double lngCentro = -102.3148;
+      const double escalaGrados = 0.004;
 
-      final double posX = 0.435 + (dLng * 82.0) - (dLat * 34.0);
-      final double posY = 0.942 - (dLat * 76.0) - (dLng * 31.0);
+      final double nx = (latitud - latCentro) / escalaGrados;
+      final double ny = (longitud - lngCentro) / escalaGrados;
+      final double denominador =
+          (-0.0736147562 * nx) + (0.1782791598 * ny) + 1.0;
+
+      double posX;
+      double posY;
+      if (denominador.abs() > 0.15) {
+        posX =
+            ((-0.1489687093 * nx) +
+                (0.4316310860 * ny) +
+                0.5903164548) /
+            denominador;
+        posY =
+            ((-0.3766751743 * nx) -
+                (0.0219578655 * ny) +
+                0.7117156615) /
+            denominador;
+      } else {
+        // Respaldo afin para lecturas muy alejadas del campus donde la homografia se inestabiliza
+        final double dLat = latitud - 21.9117;
+        final double dLng = longitud - (-102.3164);
+        posX = 0.44662 - (23.60015 * dLat) + (87.60013 * dLng);
+        posY = 0.87326 - (82.04458 * dLat) - (40.99655 * dLng);
+      }
 
       final bool dentroPoligono =
           posX >= 0.08 && posX <= 0.97 && posY >= 0.08 && posY <= 0.96;

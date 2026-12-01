@@ -84,6 +84,7 @@ class _InteractiveCampusMapSectionState
   double _distanciaFueraCampusMetros = 0.0;
   double _progresoRecorridoUsuario = 0.0;
   PuntoMapaUaa? _posicionUsuarioEnVivo;
+  double _precisionGpsMetros = 0.0;
   bool _ocultarBannerUbicacion = false;
   bool _origenManual = false;
   LecturaGpsUsuario? _ultimaLecturaGps;
@@ -159,6 +160,8 @@ class _InteractiveCampusMapSectionState
       _mensajeEstadoUbicacion = 'Detectando ubicacion...';
       _ocultarBannerUbicacion = false;
       _origenManual = false;
+      _posicionUsuarioEnVivo = null;
+      _precisionGpsMetros = 0.0;
     });
 
     final Stream<LecturaGpsUsuario> stream = _geolocationService
@@ -179,6 +182,7 @@ class _InteractiveCampusMapSectionState
               _mensajeEstadoUbicacion = 'Modo manual • GPS no disponible';
               _progresoRecorridoUsuario = 0.0;
               _posicionUsuarioEnVivo = null;
+              _precisionGpsMetros = 0.0;
             });
           },
         );
@@ -206,6 +210,7 @@ class _InteractiveCampusMapSectionState
           _mensajeEstadoUbicacion = 'Modo manual • GPS no disponible';
           _progresoRecorridoUsuario = 0.0;
           _posicionUsuarioEnVivo = null;
+              _precisionGpsMetros = 0.0;
         });
       },
     );
@@ -236,6 +241,7 @@ class _InteractiveCampusMapSectionState
     if (_origenManual) {
       return;
     }
+    _precisionGpsMetros = lectura.precisionMetros;
 
     final ProyeccionUbicacionUaa proyeccion =
         GeolocationServiceUaa.proyectarGpsAlMapa(
@@ -267,6 +273,7 @@ class _InteractiveCampusMapSectionState
         _idNodoOrigen = idEntradaSugerida;
         _progresoRecorridoUsuario = 0.0;
         _posicionUsuarioEnVivo = null;
+        _precisionGpsMetros = 0.0;
         _actualizarServicioCercanoSegunOrigen();
         final String kmTexto = (_distanciaFueraCampusMetros / 1000.0)
             .clamp(0.1, 999.0)
@@ -285,8 +292,10 @@ class _InteractiveCampusMapSectionState
       userY: proyeccion.posY,
     );
 
-    // Si el usuario se alejo de la ruta trazada (ej. en area verde o calle aledana), recalcula desde el punto optimo de su sector
-    if (proyRuta.distanciaNormalizada > 0.035) {
+    // Si el usuario se alejo de la ruta trazada (ej. en area verde o calle aledana), recalcula desde el punto optimo de su sector.
+    // En la primera lectura tambien se recalcula para no conservar el Acceso Principal por defecto como origen.
+    final bool primeraUbicacionEnVivo = _posicionUsuarioEnVivo == null;
+    if (primeraUbicacionEnVivo || proyRuta.distanciaNormalizada > 0.035) {
       final String nuevoOrigenId = _seleccionarOrigenParaCoordenadaEnMapa(
         proyeccion.posX,
         proyeccion.posY,
@@ -297,7 +306,7 @@ class _InteractiveCampusMapSectionState
         _posicionUsuarioEnVivo = PuntoMapaUaa(proyeccion.posX, proyeccion.posY);
         _progresoRecorridoUsuario = 0.0;
         _actualizarServicioCercanoSegunOrigen();
-        _mensajeEstadoUbicacion = 'Dentro de la UAA';
+        _mensajeEstadoUbicacion = _mensajeDentroCampus(lectura.precisionMetros);
       });
       return;
     }
@@ -306,8 +315,17 @@ class _InteractiveCampusMapSectionState
       _estadoUbicacion = EstadoUbicacionMapaUaa.dentroDelCampus;
       _posicionUsuarioEnVivo = PuntoMapaUaa(proyeccion.posX, proyeccion.posY);
       _progresoRecorridoUsuario = proyRuta.progreso.clamp(0.0, 1.0);
-      _mensajeEstadoUbicacion = 'Dentro de la UAA';
+      _mensajeEstadoUbicacion = _mensajeDentroCampus(lectura.precisionMetros);
     });
+  }
+
+  // Formatea el estado dentro del campus mostrando la precision GPS reportada por el navegador
+  String _mensajeDentroCampus(double precisionMetros) {
+    final int metros = precisionMetros.round();
+    if (metros <= 0) {
+      return 'Dentro de la UAA';
+    }
+    return 'Dentro de la UAA · ±$metros m';
   }
 
   // Determina si una coordenada (nx, ny) cae en las calles exteriores que rodean la UAA
@@ -862,6 +880,7 @@ class _InteractiveCampusMapSectionState
       _idNodoOrigen = id;
       _progresoRecorridoUsuario = 0.0;
       _posicionUsuarioEnVivo = null;
+      _precisionGpsMetros = 0.0;
       _mostrarSugerencias = false;
       _origenManual = true;
       _actualizarServicioCercanoSegunOrigen();
@@ -3490,6 +3509,7 @@ class _InteractiveCampusMapSectionState
                             progresoAnimacion: progress,
                             progresoRecorridoUsuario: _progresoRecorridoUsuario,
                             posicionUsuarioEnVivo: _posicionUsuarioEnVivo,
+                            precisionGpsMetros: _precisionGpsMetros,
                             puntoServicioCercano: _puntoServicioCercano,
                             offsetX: offsetX,
                             offsetY: offsetY,
@@ -3681,6 +3701,7 @@ class _VectorCampusOverlayPainter extends CustomPainter {
   final double progresoAnimacion;
   final double progresoRecorridoUsuario;
   final PuntoMapaUaa? posicionUsuarioEnVivo;
+  final double precisionGpsMetros;
   final PuntoMapaUaa? puntoServicioCercano;
   final double offsetX;
   final double offsetY;
@@ -3703,6 +3724,7 @@ class _VectorCampusOverlayPainter extends CustomPainter {
     required this.progresoAnimacion,
     this.progresoRecorridoUsuario = 0.0,
     this.posicionUsuarioEnVivo,
+    this.precisionGpsMetros = 0.0,
     this.puntoServicioCercano,
     required this.offsetX,
     required this.offsetY,
@@ -5210,6 +5232,18 @@ class _VectorCampusOverlayPainter extends CustomPainter {
     }
 
     if (posicionUsuarioEnVivo != null || progresoRecorridoUsuario > 0.0) {
+      if (posicionUsuarioEnVivo != null && precisionGpsMetros > 0) {
+        // Halo de incertidumbre: convierte la precision GPS (metros) a pixeles del plano.
+        final double radioNormalizado = (precisionGpsMetros / 1040.0).clamp(
+          0.0,
+          0.18,
+        );
+        canvas.drawCircle(
+          posMarcadorUsuario,
+          (radioNormalizado * imgW) + 10.0,
+          Paint()..color = const Color(0xFF1A73E8).withValues(alpha: 0.10),
+        );
+      }
       canvas.drawCircle(
         posMarcadorUsuario,
         10.0,
@@ -5230,6 +5264,7 @@ class _VectorCampusOverlayPainter extends CustomPainter {
         oldDelegate.progresoRecorridoUsuario != progresoRecorridoUsuario ||
         oldDelegate.posicionUsuarioEnVivo?.x != posicionUsuarioEnVivo?.x ||
         oldDelegate.posicionUsuarioEnVivo?.y != posicionUsuarioEnVivo?.y ||
+        oldDelegate.precisionGpsMetros != precisionGpsMetros ||
         oldDelegate.puntoServicioCercano?.x != puntoServicioCercano?.x ||
         oldDelegate.puntoServicioCercano?.y != puntoServicioCercano?.y ||
         oldDelegate.dibujarCapasBaseVectoriales !=

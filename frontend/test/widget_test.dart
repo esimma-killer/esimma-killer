@@ -531,6 +531,32 @@ void main() {
     },
   );
 
+  test(
+    'GPS: la proyeccion de Campus Central ubica cada entrada oficial cerca de su punto en el mapa',
+    () {
+      for (final EntradaSugeridaUaa entrada
+          in GeolocationServiceUaa.entradasCampusCentral) {
+        final ProyeccionUbicacionUaa proyeccion =
+            GeolocationServiceUaa.proyectarGpsAlMapa(
+              latitud: entrada.latitudReal,
+              longitud: entrada.longitudReal,
+              idCampusActivo: 1,
+            );
+
+        expect(
+          (proyeccion.posX - entrada.posX).abs(),
+          lessThan(0.09),
+          reason: 'Desviacion X en ${entrada.nombreCorto}',
+        );
+        expect(
+          (proyeccion.posY - entrada.posY).abs(),
+          lessThan(0.09),
+          reason: 'Desviacion Y en ${entrada.nombreCorto}',
+        );
+      }
+    },
+  );
+
   testWidgets(
     'A-04 muestra la ficha de informacion del edificio en pantallas pequenas',
     (WidgetTester tester) async {
