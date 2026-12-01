@@ -1,0 +1,8 @@
+# Ignorar llaves privadas y certificados generados localmente (Seguridad CIA / LFPDPPP)
+*.key
+*.crt
+*.pem
+*.csr
+*.srl
+!README.md
+!.gitignore
