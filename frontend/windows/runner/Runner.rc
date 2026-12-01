@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "mx.edu.uaa" "\0"
-            VALUE "FileDescription", "esimma_frontend" "\0"
+            VALUE "FileDescription", "LumenUAA" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "esimma_frontend" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 mx.edu.uaa. All rights reserved." "\0"
             VALUE "OriginalFilename", "esimma_frontend.exe" "\0"
-            VALUE "ProductName", "esimma_frontend" "\0"
+            VALUE "ProductName", "LumenUAA" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

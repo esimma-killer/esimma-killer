@@ -1,12 +1,12 @@
 {
-    "name": "esimma_frontend",
-    "short_name": "esimma_frontend",
+    "name": "LumenUAA",
+    "short_name": "LumenUAA",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#FFFFFF",
+    "theme_color": "#15325E",
+    "description": "LumenUAA - Entorno educativo y de apoyo universitario de la Universidad Autonoma de Aguascalientes.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
