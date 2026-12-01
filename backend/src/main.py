@@ -10,6 +10,7 @@ from src.api.routers import (
     informacion_router,
     pagos_router,
 )
+from src.api.routers.analitica import router as analitica_router
 from src.core.config import get_settings
 from src.domain.exceptions import DominioError, RecursoNoEncontradoError
 
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     application.include_router(informacion_router, prefix=settings.api_v1_prefix)
     application.include_router(academico_router, prefix=settings.api_v1_prefix)
     application.include_router(pagos_router, prefix=settings.api_v1_prefix)
+    application.include_router(analitica_router, prefix=settings.api_v1_prefix)
 
     return application
 
