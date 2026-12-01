@@ -37,7 +37,7 @@ VALUES (
     987654321,
     'Profesor Sintetico Issue 23',
     'Sistemas de Informacion',
-    'Edificio 1 - Cubiculo 1',
+    'Cubiculo 1',
     'profesor.sintetico.issue23@edu.uaa.mx'
 )
 ON CONFLICT (id_campus, id_profesor) DO NOTHING;
