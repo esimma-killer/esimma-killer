@@ -43,8 +43,8 @@ VALUES (
 ON CONFLICT (id_campus, id_profesor) DO NOTHING;
 
 SELECT datos_sensibles.guardar_profesor_sensible(
-    1,
-    987654321,
+    1::SMALLINT,
+    987654321::BIGINT,
     'RFC-SINTETICO-ISSUE23',
     'CURP-SINTETICA-ISSUE23',
     32000.00,
