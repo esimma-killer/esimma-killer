@@ -17,6 +17,9 @@ __pycache__/
 .coverage.*
 htmlcov/
 coverage.xml
+backend/data/synthetic/*.csv
+backend/data/synthetic/*.json
+backend/data/synthetic/*.sql
 
 # Archivos de configuración local y variables de entorno
 .env
@@ -35,7 +38,5 @@ build/
 out/
 *.log
 
-# Datasets sinteticos masivos autogenerados (~100,000 registros)
-backend/data/synthetic/*.csv
-backend/data/synthetic/*.json
-backend/data/synthetic/*.sql
+AGENTS.md
+PLAN_PANTALLAS_FRONTEND.md
