@@ -27,18 +27,24 @@ bool esCorreoInstitucionalAprobado(String valor) {
 
 // Desafio temporal de verificacion en dos pasos simulado con Microsoft Authenticator
 class DesafioMfa {
+  final String? idUsuario;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
   final String codigoVerificacion;
   final DateTime expiraEn;
+  final String? accessToken;
+  final String? refreshToken;
 
   const DesafioMfa({
+    this.idUsuario,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
     required this.codigoVerificacion,
     required this.expiraEn,
+    this.accessToken,
+    this.refreshToken,
   });
 
   // Indica si la solicitud de verificacion ya supero su vigencia
@@ -49,14 +55,14 @@ class DesafioMfa {
 }
 
 // Contrato de autenticacion del cliente Flutter.
-// Nota de integracion: cuando el consumo HTTP de JWT (#19) se conecte a produccion,
-// crear HttpAuthRepository implementando esta interfaz y cambiar solo la instancia en main.dart.
+// Implementaciones disponibles: HttpAuthRepository (produccion contra FastAPI #19)
+// y MockAuthRepository (pruebas locales aisladas).
 // Punto de extension futuro: MFA real con Microsoft Authenticator (Entra ID).
 abstract class AuthRepository {
   // Indica si la ultima restauracion de sesion encontro un token vencido
   bool get ultimaSesionExpiro;
 
-  // Valida credenciales y genera un desafio mock de Microsoft Authenticator
+  // Valida credenciales y genera un desafio de verificacion en dos pasos
   Future<DesafioMfa> solicitarDesafioMfa({
     required String correo,
     required String password,
@@ -71,10 +77,13 @@ abstract class AuthRepository {
     required String password,
   });
 
+  // Renueva el access token usando el refresh token almacenado
+  Future<UsuarioSesion?> renovarSesion();
+
   // Restaura una sesion activa persistida previamente en el dispositivo
   Future<UsuarioSesion?> restaurarSesion();
 
-  // Cierra la sesion actual y elimina el token persistido
+  // Cierra la sesion actual y elimina los tokens persistidos
   Future<void> cerrarSesion();
 
   // Persiste la preferencia de modo oscuro del usuario entre sesiones

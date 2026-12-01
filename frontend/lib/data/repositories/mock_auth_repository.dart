@@ -228,6 +228,23 @@ class MockAuthRepository implements AuthRepository {
     return confirmarDesafioMfa(desafio);
   }
 
+  // Renueva la sesion mock vigente si aun existe en almacenamiento
+  @override
+  Future<UsuarioSesion?> renovarSesion() async {
+    final UsuarioSesion? actual = await _storage.restaurarSesion();
+    if (actual == null) {
+      return null;
+    }
+    final DateTime ahora = _reloj();
+    final UsuarioSesion renovada = actual.copiarConTokens(
+      nuevoToken:
+          'mock-${actual.rolBackend}-${actual.idCampus ?? 0}-${ahora.millisecondsSinceEpoch}',
+      nuevaExpiracion: ahora.add(duracionSesion),
+    );
+    await _storage.guardarSesion(renovada);
+    return renovada;
+  }
+
   // Restaura la sesion desde almacenamiento seguro si sigue vigente
   @override
   Future<UsuarioSesion?> restaurarSesion() {

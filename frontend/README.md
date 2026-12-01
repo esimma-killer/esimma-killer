@@ -134,4 +134,24 @@ La pantalla de inicio de sesion unificado (`LoginScreen`) es la puerta de entrad
 | `al123456@edu.uaa.mx` | `Alumno123!` | `estudiante` | Alumno | Campus Central (1) |
 | `docente00001@edu.uaa.mx` | `Docente123!` | `profesor` | Docente | Campus Central (1) |
 
-*Nota para integracion backend:* los usuarios `al123456@edu.uaa.mx` y `docente00001@edu.uaa.mx` son cuentas de apoyo en el mock de Flutter para demostrar los patrones sinteticos; se recomienda reflejarlos en `backend/src/security/store.py` cuando se conecte el cliente HTTP real (`HttpAuthRepository` implementando `AuthRepository`). La interfaz `AuthRepository` deja tambien documentado el punto de extension futuro para MFA con Microsoft Authenticator.
+*Nota para integracion backend:* los usuarios `al123456@edu.uaa.mx` y `docente00001@edu.uaa.mx` pertenecen al modo mock local (`MockAuthRepository`). Con la integracion HTTP del issue `#30`, la aplicacion usa por defecto `HttpAuthRepository` conectado directamente al backend FastAPI (`/api/v1/auth/login`, `/api/v1/auth/me` y `/api/v1/auth/refresh`), donde estan activas las cuentas sinteticas `alumno.central@edu.uaa.mx`, `profesor.central@edu.uaa.mx` y `coordinador@edu.uaa.mx`.
+
+---
+
+## 7. Cliente HTTP y Cache Fuera de Linea (Issue #30)
+
+La capa de red del cliente Flutter esta centralizada en `lib/core/network/api_client.dart` y `lib/core/services/offline_cache_service.dart`:
+
+- **URL base configurable:** usa por defecto `http://127.0.0.1:8000/api/v1` y puede personalizarse en tiempo de compilacion con `--dart-define=API_BASE_URL=http://<IP_LOCAL>:8000/api/v1` (por ejemplo, para probar desde Android fisico en la misma red Wi-Fi).
+- **Inyeccion automatica de JWT:** agrega `Authorization: Bearer <access_token>` y `X-Campus-ID` en cada peticion autenticada.
+- **Renovacion y manejo de 401:** ante un `HTTP 401`, intenta renovar una vez el token con `POST /api/v1/auth/refresh`; si falla, limpia la sesion y redirige automaticamente a `LoginScreen`.
+- **Manejo centralizado de errores:** traduce `400`, `401`, `403`, `404`, `500+`, timeouts y falta de conexion a `ApiException` con mensajes claros sin congelar la app.
+- **Cache fuera de linea:** las consultas `GET` (`ApiClient.getConCache`) persisten su ultima respuesta en `SharedPreferences`. Si se pierde la red, sirven automaticamente el respaldo en cache y muestran el banner plano `OfflineStatusBanner` con boton `Reintentar`.
+
+### Levantar el backend FastAPI localmente para probar contra la API real
+
+Desde `backend/`:
+
+```bash
+uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+```

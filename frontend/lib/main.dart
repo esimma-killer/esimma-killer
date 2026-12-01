@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core/network/api_client.dart';
 import 'core/services/window_title_service.dart';
 import 'core/theme/app_theme.dart';
+import 'data/repositories/api_portal_repository.dart';
 import 'data/repositories/auth_repository.dart';
-import 'data/repositories/mock_auth_repository.dart';
+import 'data/repositories/http_auth_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
 import 'presentation/screens/landing_page_screen.dart';
 import 'presentation/screens/login_screen.dart';
+import 'presentation/widgets/offline_status_banner.dart';
 
 // Punto de entrada principal de la aplicacion Flutter
 void main() {
@@ -17,15 +20,17 @@ void main() {
   runApp(const EsimmaApp());
 }
 
-// Widget raiz de la aplicacion con login obligatorio, sesion persistente de 48h y tema automatico
+// Widget raiz de la aplicacion con cliente HTTP JWT, cache offline, sesion de 48h y tema automatico
 class EsimmaApp extends StatefulWidget {
   final AuthRepository? authRepository;
+  final ApiClient? apiClient;
   final UsuarioSesion? sesionInicial;
   final DateTime Function()? reloj;
 
   const EsimmaApp({
     super.key,
     this.authRepository,
+    this.apiClient,
     this.sesionInicial,
     this.reloj,
   });
@@ -36,7 +41,10 @@ class EsimmaApp extends StatefulWidget {
 
 class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   final WindowTitleService _windowTitleService = const WindowTitleService();
+  late final ApiClient _apiClient;
+  late final bool _creoApiClientInterno;
   late final AuthRepository _authRepository;
+  late final ApiPortalRepository _apiPortalRepository;
   late final DateTime Function() _reloj;
 
   UsuarioSesion? _sesion;
@@ -53,8 +61,20 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _authRepository = widget.authRepository ?? MockAuthRepository();
     _reloj = widget.reloj ?? DateTime.now;
+    _creoApiClientInterno = widget.apiClient == null;
+    _apiClient = widget.apiClient ?? ApiClient(reloj: _reloj);
+    _authRepository =
+        widget.authRepository ??
+        HttpAuthRepository(apiClient: _apiClient, reloj: _reloj);
+    _apiPortalRepository = ApiPortalRepository(_apiClient);
+
+    // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
+    _apiClient.tokenProvider = () async => _sesion?.token;
+    _apiClient.campusIdProvider = () async => _sesion?.idCampus;
+    _apiClient.onRefreshToken = _renovarTokenDesdeInterceptor;
+    _apiClient.onSesionExpirada = _manejarExpiracionDesdeApi;
+
     _sesion = widget.sesionInicial;
     _cargandoInicial = widget.sesionInicial == null;
     if (_sesion != null) {
@@ -67,6 +87,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_creoApiClientInterno) {
+      _apiClient.dispose();
+    }
     super.dispose();
   }
 
@@ -76,6 +99,38 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _verificarVigenciaSesionActiva();
     }
+  }
+
+  // Intenta renovar el access token cuando el backend devuelve HTTP 401
+  Future<String?> _renovarTokenDesdeInterceptor() async {
+    final UsuarioSesion? renovada = await _authRepository.renovarSesion();
+    if (renovada == null) {
+      return null;
+    }
+    if (mounted) {
+      setState(() {
+        _sesion = renovada;
+      });
+    } else {
+      _sesion = renovada;
+    }
+    return renovada.token;
+  }
+
+  // Redirige al login cuando el backend rechaza la sesion por 401 y no se pudo renovar
+  Future<void> _manejarExpiracionDesdeApi(String motivo) async {
+    await _authRepository.cerrarSesion();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _sesion = null;
+      _moduloActivo = null;
+      _mensajeSesionExpirada = motivo.isNotEmpty
+          ? motivo
+          : 'Tu sesion expiro. Inicia sesion nuevamente.';
+    });
+    _aplicarTituloDirecto('LumenUAA | Portal Academico');
   }
 
   // Valida en tiempo de ejecucion si la sesion activa supero las 48 horas
@@ -88,24 +143,17 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       return true;
     }
 
-    await _authRepository.cerrarSesion();
-    if (!mounted) {
-      return false;
-    }
-    setState(() {
-      _sesion = null;
-      _moduloActivo = null;
-      _mensajeSesionExpirada = 'Tu sesion expiro. Inicia sesion nuevamente.';
-    });
-    _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    await _manejarExpiracionDesdeApi(
+      'Tu sesion expiro. Inicia sesion nuevamente.',
+    );
     return false;
   }
 
   // Restaura automaticamente el tema de la sesion anterior y la sesion vigente de 48h
   Future<void> _restaurarPreferenciasYSesion() async {
     final bool? temaGuardado = await _authRepository.cargarTemaOscuro();
-    final UsuarioSesion? sesionGuardada = _sesion ??
-        await _authRepository.restaurarSesion();
+    final UsuarioSesion? sesionGuardada =
+        _sesion ?? await _authRepository.restaurarSesion();
     if (!mounted) {
       return;
     }
@@ -166,7 +214,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     if (vista != null && vista.isNotEmpty) {
       _vistaActual = vista;
     }
-    final String rol = _sesion?.rolEtiqueta ?? (_esProfesor ? 'Profesor' : 'Alumno');
+    final String rol =
+        _sesion?.rolEtiqueta ?? (_esProfesor ? 'Profesor' : 'Alumno');
     _aplicarTituloDirecto('LumenUAA | $rol - $_vistaActual');
   }
 
@@ -208,6 +257,11 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     _aplicarTituloDirecto('LumenUAA | Portal Academico');
   }
 
+  // Reintenta la conectividad contra /api/v1/health desde el banner offline
+  Future<void> _reintentarConexion() async {
+    await _apiClient.verificarConectividad();
+  }
+
   // Construye la pantalla activa evitando parpadeo inicial del login al restaurar sesion
   Widget _construirPantallaActiva() {
     if (_cargandoInicial) {
@@ -234,6 +288,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       return SesionActivaDestinoScreen(
         sesion: _sesion!,
         moduloSolicitado: _moduloActivo,
+        apiPortalRepository: _apiPortalRepository,
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
@@ -258,7 +313,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     );
   }
 
-  // Construye el MaterialApp con cambio instantaneo de tema sin interpolacion por cuadros
+  // Construye el MaterialApp con banner offline global y cambio instantaneo de tema
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -271,7 +326,15 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       home: Title(
         title: _tabTitle,
         color: const Color(0xFF15325E),
-        child: _construirPantallaActiva(),
+        child: Column(
+          children: <Widget>[
+            OfflineStatusBanner(
+              modoOfflineListenable: _apiClient.modoOfflineNotifier,
+              onReintentar: _reintentarConexion,
+            ),
+            Expanded(child: _construirPantallaActiva()),
+          ],
+        ),
       ),
     );
   }
