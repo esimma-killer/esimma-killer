@@ -159,7 +159,7 @@ BEGIN
 
     SELECT EXISTS (
         SELECT 1
-        FROM public.obtener_perfil_profesor_publico(1, 987654321)
+        FROM public.obtener_perfil_profesor_publico(1::SMALLINT, 987654321::BIGINT)
     ) INTO perfil_publico_disponible;
 
     IF NOT perfil_publico_disponible THEN
@@ -167,8 +167,8 @@ BEGIN
     END IF;
 
     CALL public.consultar_perfil_profesor_publico_sp(
-        1,
-        987654321,
+        1::SMALLINT,
+        987654321::BIGINT,
         perfil_nombre,
         perfil_departamento,
         perfil_cubiculo,
