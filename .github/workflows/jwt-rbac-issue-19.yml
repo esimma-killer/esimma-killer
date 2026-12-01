@@ -36,4 +36,8 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Ejecutar pruebas JWT y RBAC
-        run: pytest tests/test_auth_jwt.py -v
+        run: |
+          pytest -o addopts="" tests/test_auth_jwt.py -v \
+            --cov=src.security \
+            --cov-report=term-missing \
+            --cov-fail-under=80

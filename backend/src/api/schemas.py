@@ -258,7 +258,7 @@ class TokenResponse(BaseModel):
 class RefreshTokenRequest(BaseModel):
     """Solicitud para renovar un token de acceso."""
 
-    refresh_token: str = Field(..., min_length=20)
+    refresh_token: str = Field(...)
 
 
 class AuthUserResponse(BaseModel):

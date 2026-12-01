@@ -42,7 +42,7 @@ def test_bcrypt_rechaza_contrasena_mayor_a_72_bytes() -> None:
 
 def test_access_and_refresh_tokens_include_roles_and_expiration() -> None:
     settings = Settings(
-        jwt_secret="test-secret",
+        jwt_secret="test-secret-for-issue-19-with-32chars",
         jwt_algorithm="HS256",
         jwt_access_minutes=30,
         jwt_refresh_days=7,
@@ -64,7 +64,7 @@ def test_access_and_refresh_tokens_include_roles_and_expiration() -> None:
 
 
 def test_expired_token_is_rejected() -> None:
-    settings = Settings(jwt_secret="test-secret", jwt_algorithm="HS256")
+    settings = Settings(jwt_secret="test-secret-for-issue-19-with-32chars", jwt_algorithm="HS256")
     expired = jwt.encode(
         {
             "sub": "1001",
@@ -111,7 +111,7 @@ def auth_client(
 ) -> Iterator[tuple[TestClient, Settings, dict[str, AuthUser]]]:
     """Construye un cliente HTTP aislado con usuario sintético y clave de prueba."""
     settings = Settings(
-        jwt_secret="test-secret-for-issue-19",
+        jwt_secret="test-secret-for-issue-19-with-32chars",
         jwt_algorithm="HS256",
         jwt_access_minutes=30,
         jwt_refresh_days=7,
@@ -136,6 +136,11 @@ def auth_client(
 
     monkeypatch.setattr(auth_router, "get_settings", lambda: settings)
     monkeypatch.setattr(auth_router, "find_auth_user", lambda _correo: alumno)
+    monkeypatch.setattr(
+        auth_router,
+        "find_auth_user_by_id",
+        lambda user_id: usuarios.get(user_id),
+    )
     monkeypatch.setattr(
         rbac_module,
         "get_settings",

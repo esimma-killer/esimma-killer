@@ -16,7 +16,8 @@ def get_current_user(authorization: str | None = Header(default=None)) -> AuthUs
     if authorization is None or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Se requiere autenticacion.")
 
-    token = authorization.split(None, 1)[1].strip()
+    parts = authorization.split(None, 1)
+    token = parts[1].strip() if len(parts) == 2 else ""
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token vacio.")
 
