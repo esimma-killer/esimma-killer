@@ -11,6 +11,7 @@ from src.api.dependencies import (
     get_mongo_aggregation_service,
 )
 from src.core.database_mongo import get_mongo_db
+from src.security.rbac import get_current_user
 from src.services.matplotlib_report_service import MatplotlibReportService
 from src.services.mongo_aggregation_service import MongoAggregationService
 
@@ -37,7 +38,11 @@ class EventoAnaliticoResponse(BaseModel):
     timestamp_recepcion: str
 
 
-router = APIRouter(prefix="/analitica", tags=["Analitica MongoDB y Graficas"])
+router = APIRouter(
+    prefix="/analitica",
+    tags=["Analitica MongoDB y Graficas"],
+    dependencies=[Depends(get_current_user)],
+)
 
 AggregationServiceDep = Annotated[
     MongoAggregationService,

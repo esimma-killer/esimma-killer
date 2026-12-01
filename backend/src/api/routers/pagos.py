@@ -6,9 +6,14 @@ from fastapi import APIRouter, Depends, Query, status
 
 from src.api.dependencies import get_pago_service
 from src.api.schemas import PagoCreateRequest, PagoResponse
+from src.security.rbac import get_current_user
 from src.services.pago_service import PagoService
 
-router = APIRouter(prefix="/pagos", tags=["Pagos Institucionales (Simulados)"])
+router = APIRouter(
+    prefix="/pagos",
+    tags=["Pagos Institucionales (Simulados)"],
+    dependencies=[Depends(get_current_user)],
+)
 
 PagoServiceDep = Annotated[PagoService, Depends(get_pago_service)]
 

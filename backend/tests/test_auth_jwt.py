@@ -396,3 +396,37 @@ def test_refresh_rechaza_usuario_inexistente_inactivo_y_rol_alterado(
     assert client.post(
         "/api/v1/auth/refresh", json={"refresh_token": token_rol_alterado}
     ).status_code == 401
+
+
+def test_endpoints_privados_rechazan_sin_token_y_aceptan_bearer_valido(
+    auth_client: tuple[TestClient, Settings, dict[str, AuthUser]],
+) -> None:
+    """Verifica que pagos, academico y analitica rechacen peticiones sin JWT (HTTP 401)."""
+    client, settings, _usuarios = auth_client
+
+    rutas_get_privadas = [
+        "/api/v1/pagos",
+        "/api/v1/academico/alumnos",
+        "/api/v1/academico/materias",
+        "/api/v1/academico/inscripciones",
+        "/api/v1/analitica/metricas",
+    ]
+    for ruta in rutas_get_privadas:
+        assert client.get(ruta).status_code == 401
+
+    assert client.post("/api/v1/pagos", json={}).status_code == 401
+    assert client.post("/api/v1/academico/inscripciones", json={}).status_code == 401
+
+    # Las rutas publicas siguen respondiendo 200 sin token
+    assert client.get("/api/v1/health").status_code == 200
+    assert client.get("/api/v1/informacion").status_code == 200
+
+    # Con Bearer JWT valido los endpoints privados responden 200
+    token = create_access_token(settings, "1001", "estudiante", 1)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/v1/pagos", headers=headers).status_code == 200
+    assert client.get("/api/v1/analitica/metricas", headers=headers).status_code == 200
+
+    # Verifica /academico/materias con el servicio real (sin el stub de auditoria)
+    client.app.dependency_overrides.clear()  # type: ignore[union-attr]
+    assert client.get("/api/v1/academico/materias", headers=headers).status_code == 200

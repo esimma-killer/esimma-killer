@@ -200,7 +200,7 @@ class ApiClient {
     }
   }
 
-  // Ejecuta la peticion HTTP con interceptor de 401/refresh y mapeo centralizado de errores
+  // Ejecuta la peticion HTTP con guardia local de sesion, interceptor 401/refresh y errores
   Future<Object?> _ejecutarSolicitud({
     required String metodo,
     required String ruta,
@@ -215,6 +215,19 @@ class ApiClient {
       incluirAuth: incluirAuth,
       tokenExplicito: tokenExplicito,
     );
+
+    // Bloquea en cliente cualquier peticion a rutas privadas si no existe token Bearer activo
+    if (incluirAuth && !headers.containsKey('Authorization')) {
+      const ApiException sinSesion = ApiException(
+        type: ApiErrorType.noAutorizado,
+        statusCode: 401,
+        message: 'Debes iniciar sesion para acceder a este recurso.',
+      );
+      if (onSesionExpirada != null) {
+        await onSesionExpirada!.call(sinSesion.message);
+      }
+      throw sinSesion;
+    }
 
     final http.Response response;
     try {

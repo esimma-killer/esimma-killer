@@ -98,6 +98,7 @@ void main() {
       final ApiClient client = ApiClient(
         httpClient: mockHttp,
         cacheService: OfflineCacheService(store: _StoreEnMemoria()),
+        tokenProvider: () async => 'token-prueba-errores',
       );
 
       escenario = 400;
@@ -240,6 +241,38 @@ void main() {
         ),
       );
       expect(motivoNotificado, 'Token invalido.');
+      client.dispose();
+    });
+
+    test('Bloquea en cliente peticiones privadas sin token sin salir a la red', () async {
+      int llamadasRed = 0;
+      String? motivoNotificado;
+
+      final MockClient mockHttp = MockClient((http.Request request) async {
+        llamadasRed++;
+        return http.Response('{}', 200);
+      });
+
+      final ApiClient client = ApiClient(
+        httpClient: mockHttp,
+        cacheService: OfflineCacheService(store: _StoreEnMemoria()),
+        tokenProvider: () async => null,
+        onSesionExpirada: (String motivo) async {
+          motivoNotificado = motivo;
+        },
+      );
+
+      await expectLater(
+        client.getJson('/pagos'),
+        throwsA(
+          predicate<ApiException>(
+            (ApiException e) =>
+                e.type == ApiErrorType.noAutorizado && e.statusCode == 401,
+          ),
+        ),
+      );
+      expect(llamadasRed, 0);
+      expect(motivoNotificado, isNotNull);
       client.dispose();
     });
   });

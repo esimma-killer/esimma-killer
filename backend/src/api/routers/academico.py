@@ -20,10 +20,14 @@ from src.domain.enums import CampusUAA
 from src.domain.exceptions import ValidacionDominioError
 from src.domain.personas import Alumno
 from src.security.models import AuthUser
-from src.security.rbac import require_roles
+from src.security.rbac import get_current_user, require_roles
 from src.services.inscripcion_service import InscripcionService
 
-router = APIRouter(prefix="/academico", tags=["Gestion Academica e Inscripciones"])
+router = APIRouter(
+    prefix="/academico",
+    tags=["Gestion Academica e Inscripciones"],
+    dependencies=[Depends(get_current_user)],
+)
 
 InscripcionServiceDep = Annotated[InscripcionService, Depends(get_inscripcion_service)]
 CoordinadorDep = Annotated[AuthUser, Depends(require_roles("coordinador"))]

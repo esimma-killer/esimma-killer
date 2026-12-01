@@ -40,6 +40,7 @@ from src.domain.exceptions import (
     RecursoNoEncontradoError,
 )
 from src.main import app, create_app
+from src.security.models import AuthUser
 from starlette.requests import Request
 
 
@@ -179,7 +180,15 @@ def test_router_academico_flujo_completo() -> None:
         service=svc,
     )
     assert entrega["es_entrega_a_tiempo"] is True
-    assert len(consultar_auditoria_academica(service=svc)) >= 2
+    coordinador_prueba = AuthUser(
+        id_usuario="3001",
+        correo_institucional="coordinador@edu.uaa.mx",
+        password_hash="hash_sintetico",
+        rol="coordinador",
+        activo=True,
+        id_campus=None,
+    )
+    assert len(consultar_auditoria_academica(service=svc, _usuario=coordinador_prueba)) >= 2
 
 
 def test_router_pagos_flujo_completo() -> None:
