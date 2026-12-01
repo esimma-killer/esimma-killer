@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 
 import 'core/network/api_client.dart';
 import 'core/services/window_title_service.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/api_portal_repository.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/http_auth_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
+import 'domain/exceptions/api_exception.dart';
 import 'presentation/screens/landing_page_screen.dart';
 import 'presentation/screens/login_screen.dart';
 import 'presentation/widgets/offline_status_banner.dart';
@@ -41,6 +43,8 @@ class EsimmaApp extends StatefulWidget {
 
 class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   final WindowTitleService _windowTitleService = const WindowTitleService();
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
   late final ApiClient _apiClient;
   late final bool _creoApiClientInterno;
   late final AuthRepository _authRepository;
@@ -66,7 +70,11 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     _apiClient = widget.apiClient ?? ApiClient(reloj: _reloj);
     _authRepository =
         widget.authRepository ??
-        HttpAuthRepository(apiClient: _apiClient, reloj: _reloj);
+        HttpAuthRepository(
+          apiClient: _apiClient,
+          offlineCache: _apiClient.cacheService,
+          reloj: _reloj,
+        );
     _apiPortalRepository = ApiPortalRepository(_apiClient);
 
     // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
@@ -74,6 +82,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     _apiClient.campusIdProvider = () async => _sesion?.idCampus;
     _apiClient.onRefreshToken = _renovarTokenDesdeInterceptor;
     _apiClient.onSesionExpirada = _manejarExpiracionDesdeApi;
+    _apiClient.onErrorHttp = _mostrarAvisoErrorHttp;
 
     _sesion = widget.sesionInicial;
     _cargandoInicial = widget.sesionInicial == null;
@@ -175,7 +184,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     });
 
     if (_sesion != null) {
-      _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - $_vistaActual');
+      _aplicarTituloDirecto(
+        'LumenUAA | ${_sesion!.rolEtiqueta} - $_vistaActual',
+      );
     } else {
       _aplicarTituloDirecto('LumenUAA | Portal Academico');
     }
@@ -262,6 +273,60 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     await _apiClient.verificarConectividad();
   }
 
+  // Muestra un aviso plano y sobrio para errores HTTP que requieren atencion
+  void _mostrarAvisoErrorHttp(ApiException error) {
+    final ScaffoldMessengerState? messenger =
+        _scaffoldMessengerKey.currentState;
+    if (messenger == null) {
+      return;
+    }
+
+    final Color fondo = switch (error.type) {
+      ApiErrorType.sinPermisos => AppColors.statusWarning,
+      ApiErrorType.servidor ||
+      ApiErrorType.tiempoAgotado => AppColors.statusError,
+      _ => AppColors.primaryNavy,
+    };
+    final IconData icono = switch (error.type) {
+      ApiErrorType.sinPermisos => Icons.lock_outline,
+      ApiErrorType.noEncontrado => Icons.search_off_outlined,
+      ApiErrorType.tiempoAgotado => Icons.timer_off_outlined,
+      _ => Icons.error_outline,
+    };
+
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('global-http-error-snackbar'),
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+        backgroundColor: fondo,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        content: Row(
+          children: <Widget>[
+            Icon(icono, size: 18, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                error.message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        action: SnackBarAction(
+          label: 'Cerrar',
+          textColor: Colors.white,
+          onPressed: () => messenger.hideCurrentSnackBar(),
+        ),
+      ),
+    );
+  }
+
   // Construye la pantalla activa evitando parpadeo inicial del login al restaurar sesion
   Widget _construirPantallaActiva() {
     if (_cargandoInicial) {
@@ -319,6 +384,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: _tabTitle,
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _scaffoldMessengerKey,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,

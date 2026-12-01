@@ -31,6 +31,13 @@ class ApiException implements Exception {
   // Indica si el servidor rechazo el token por expiracion o invalidez (HTTP 401)
   bool get requiereReautenticacion => type == ApiErrorType.noAutorizado;
 
+  // Indica si el error debe mostrarse como aviso global plano en la interfaz
+  bool get requiereAvisoGlobal =>
+      type == ApiErrorType.sinPermisos ||
+      type == ApiErrorType.noEncontrado ||
+      type == ApiErrorType.servidor ||
+      type == ApiErrorType.tiempoAgotado;
+
   @override
   String toString() => message;
 }

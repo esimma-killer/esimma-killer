@@ -19,7 +19,7 @@ services:
       ENVIRONMENT: "development"
       DEBUG: "true"
       API_V1_PREFIX: "/api/v1"
-      CORS_ORIGINS: "http://localhost:3000,http://localhost:8080,http://127.0.0.1:8080,*"
+      CORS_ORIGINS: "http://localhost:3000,http://localhost:8080,http://localhost:8090,http://127.0.0.1:3000,http://127.0.0.1:8080,http://127.0.0.1:8090"
     volumes:
       - ./backend/src:/app/src:ro
     command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

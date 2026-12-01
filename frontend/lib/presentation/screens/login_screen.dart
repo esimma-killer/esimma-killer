@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -95,10 +97,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (clave.length < 8 || clave.length > 128) {
+    if (clave.length < 8 || utf8.encode(clave).length > 72) {
       setState(() {
         _correoError = '';
-        _error = 'La contrasena debe tener entre 8 y 128 caracteres.';
+        _error = 'La contrasena debe tener entre 8 y 72 caracteres.';
       });
       return;
     }
@@ -284,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
             autocorrect: false,
             enableSuggestions: false,
             spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
-            maxLength: 128,
+            maxLength: 72,
             textInputAction: TextInputAction.done,
             autofillHints: const <String>[AutofillHints.password],
             onChanged: (_) {
@@ -296,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
             },
             onSubmitted: (_) => _iniciarSesion(),
             decoration: InputDecoration(
-              labelText: 'Contrasena',
+              labelText: 'Contraseña',
               counterText: '',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
@@ -309,8 +311,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         });
                       },
                 tooltip: _claveVisible
-                    ? 'Ocultar contrasena'
-                    : 'Mostrar contrasena',
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña',
                 icon: Icon(
                   _claveVisible
                       ? Icons.visibility_off_outlined
@@ -703,7 +705,7 @@ class _SesionActivaDestinoScreenState extends State<SesionActivaDestinoScreen> {
       }
       setState(() {
         _sincronizando = false;
-        _errorRed = excepcion.message;
+        _errorRed = excepcion.requiereAvisoGlobal ? null : excepcion.message;
       });
     } catch (_) {
       if (!mounted) {

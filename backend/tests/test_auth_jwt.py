@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-
 from src.api.dependencies import get_inscripcion_service
 from src.api.routers import auth as auth_router
 from src.core.config import Settings
@@ -132,7 +131,19 @@ def auth_client(
         activo=True,
         id_campus=None,
     )
-    usuarios = {alumno.id_usuario: alumno, coordinador.id_usuario: coordinador}
+    profesor = AuthUser(
+        id_usuario="2001",
+        correo_institucional="profesor.central@edu.uaa.mx",
+        password_hash=hash_password("ProfesorCentral123!"),
+        rol="profesor",
+        activo=True,
+        id_campus=1,
+    )
+    usuarios = {
+        alumno.id_usuario: alumno,
+        coordinador.id_usuario: coordinador,
+        profesor.id_usuario: profesor,
+    }
 
     monkeypatch.setattr(auth_router, "get_settings", lambda: settings)
     monkeypatch.setattr(auth_router, "find_auth_user", lambda _correo: alumno)
@@ -153,9 +164,7 @@ def auth_client(
     )
 
     app = create_app()
-    app.dependency_overrides[get_inscripcion_service] = lambda: SimpleNamespace(
-        logs_actividad=[]
-    )
+    app.dependency_overrides[get_inscripcion_service] = lambda: SimpleNamespace(logs_actividad=[])
     try:
         with TestClient(app) as client:
             yield client, settings, usuarios
@@ -373,9 +382,10 @@ def test_refresh_rechaza_usuario_inexistente_inactivo_y_rol_alterado(
 ) -> None:
     client, settings, usuarios = auth_client
     token_inexistente = create_refresh_token(settings, "9999", "estudiante")
-    assert client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": token_inexistente}
-    ).status_code == 401
+    assert (
+        client.post("/api/v1/auth/refresh", json={"refresh_token": token_inexistente}).status_code
+        == 401
+    )
 
     alumno = usuarios["1001"]
     usuarios["1001"] = AuthUser(
@@ -387,15 +397,17 @@ def test_refresh_rechaza_usuario_inexistente_inactivo_y_rol_alterado(
         id_campus=alumno.id_campus,
     )
     token_inactivo = create_refresh_token(settings, "1001", "estudiante")
-    assert client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": token_inactivo}
-    ).status_code == 403
+    assert (
+        client.post("/api/v1/auth/refresh", json={"refresh_token": token_inactivo}).status_code
+        == 403
+    )
 
     usuarios["1001"] = alumno
     token_rol_alterado = create_refresh_token(settings, "1001", "coordinador")
-    assert client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": token_rol_alterado}
-    ).status_code == 401
+    assert (
+        client.post("/api/v1/auth/refresh", json={"refresh_token": token_rol_alterado}).status_code
+        == 401
+    )
 
 
 def test_endpoints_privados_rechazan_sin_token_y_aceptan_bearer_valido(
@@ -421,12 +433,85 @@ def test_endpoints_privados_rechazan_sin_token_y_aceptan_bearer_valido(
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/informacion").status_code == 200
 
-    # Con Bearer JWT valido los endpoints privados responden 200
+    # El alumno conserva pagos y materias, pero no accede a rutas administrativas
+    token_alumno = create_access_token(settings, "1001", "estudiante", 1)
+    headers_alumno = {"Authorization": f"Bearer {token_alumno}"}
+    assert client.get("/api/v1/pagos", headers=headers_alumno).status_code == 200
+    assert client.get("/api/v1/academico/alumnos", headers=headers_alumno).status_code == 403
+    assert client.get("/api/v1/analitica/metricas", headers=headers_alumno).status_code == 403
+
+    # Profesor y coordinador si pueden consultar las rutas administrativas
+    client.app.dependency_overrides.clear()  # type: ignore[union-attr]
+    token_profesor = create_access_token(settings, "2001", "profesor", 1)
+    headers_profesor = {"Authorization": f"Bearer {token_profesor}"}
+    assert client.get("/api/v1/academico/alumnos", headers=headers_profesor).status_code == 200
+    assert client.get("/api/v1/analitica/metricas", headers=headers_profesor).status_code == 200
+
+    # Verifica /academico/materias con el servicio real
+    assert client.get("/api/v1/academico/materias", headers=headers_alumno).status_code == 200
+
+
+def test_post_administrativos_rechazan_estudiante_con_403(
+    auth_client: tuple[TestClient, Settings, dict[str, AuthUser]],
+) -> None:
+    """Impide que un alumno cree alumnos o materias desde Postman."""
+    client, settings, _usuarios = auth_client
     token = create_access_token(settings, "1001", "estudiante", 1)
     headers = {"Authorization": f"Bearer {token}"}
-    assert client.get("/api/v1/pagos", headers=headers).status_code == 200
-    assert client.get("/api/v1/analitica/metricas", headers=headers).status_code == 200
 
-    # Verifica /academico/materias con el servicio real (sin el stub de auditoria)
-    client.app.dependency_overrides.clear()  # type: ignore[union-attr]
-    assert client.get("/api/v1/academico/materias", headers=headers).status_code == 200
+    alumno = client.post(
+        "/api/v1/academico/alumnos",
+        headers=headers,
+        json={
+            "nombre": "Alumno",
+            "apellidos": "Intruso",
+            "curp": "INTR040101HDFRNN01",
+            "email": "intruso@edu.uaa.mx",
+            "matricula": "ID999999",
+            "id_campus": 1,
+            "carrera": "Ingenieria en Sistemas",
+            "semestre": 1,
+        },
+    )
+    materia = client.post(
+        "/api/v1/academico/materias",
+        headers=headers,
+        json={
+            "clave": "ISC-999",
+            "nombre": "Materia Intrusa",
+            "creditos": 8,
+            "cupo_maximo": 20,
+            "id_campus": 1,
+            "periodo_semestral": "2026-2",
+        },
+    )
+
+    assert alumno.status_code == 403
+    assert materia.status_code == 403
+
+
+def test_login_bloquea_cinco_intentos_fallidos_con_429(
+    auth_client: tuple[TestClient, Settings, dict[str, AuthUser]],
+) -> None:
+    """Verifica el rate limiting del servidor contra ataques de fuerza bruta."""
+    client, _settings, _usuarios = auth_client
+    credenciales = {
+        "correo_institucional": "alumno.central@edu.uaa.mx",
+        "password": "Incorrecta123!",
+    }
+
+    respuestas = [client.post("/api/v1/auth/login", json=credenciales) for _ in range(5)]
+
+    assert [respuesta.status_code for respuesta in respuestas[:4]] == [401, 401, 401, 401]
+    assert respuestas[4].status_code == 429
+    assert "Retry-After" in respuestas[4].headers
+
+    # Incluso con la contrasena correcta, el bloqueo sigue vigente
+    bloqueado = client.post(
+        "/api/v1/auth/login",
+        json={
+            "correo_institucional": "alumno.central@edu.uaa.mx",
+            "password": "AlumnoCentral123!",
+        },
+    )
+    assert bloqueado.status_code == 429

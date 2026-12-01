@@ -8,6 +8,7 @@ abstract class SecureKeyValueStore {
   Future<void> write({required String key, required String value});
   Future<String?> read({required String key});
   Future<void> delete({required String key});
+  Future<Set<String>> keys();
 }
 
 // Adaptador por defecto que delega en shared_preferences (compatible con Web, Android, Windows y Linux)
@@ -31,6 +32,12 @@ class SharedPreferencesKeyValueStore implements SecureKeyValueStore {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove(key);
   }
+
+  @override
+  Future<Set<String>> keys() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getKeys();
+  }
 }
 
 // Servicio encargado de persistir la sesion JWT y la preferencia de tema sin guardar contrasenas
@@ -48,11 +55,9 @@ class SessionStorage {
   final DateTime Function() _reloj;
   bool _ultimaSesionExpiro = false;
 
-  SessionStorage({
-    SecureKeyValueStore? store,
-    DateTime Function()? reloj,
-  }) : _store = store ?? const SharedPreferencesKeyValueStore(),
-       _reloj = reloj ?? DateTime.now;
+  SessionStorage({SecureKeyValueStore? store, DateTime Function()? reloj})
+    : _store = store ?? const SharedPreferencesKeyValueStore(),
+      _reloj = reloj ?? DateTime.now;
 
   // Indica si la ultima llamada a restaurarSesion detecto una sesion vencida
   bool get ultimaSesionExpiro => _ultimaSesionExpiro;

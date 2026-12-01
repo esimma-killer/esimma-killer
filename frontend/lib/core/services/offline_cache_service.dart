@@ -9,22 +9,22 @@ class RegistroCache {
   final Object? datos;
   final DateTime guardadoEn;
 
-  const RegistroCache({
-    required this.datos,
-    required this.guardadoEn,
-  });
+  const RegistroCache({required this.datos, required this.guardadoEn});
 }
 
 // Servicio de cache local fuera de linea respaldado por SharedPreferences
 class OfflineCacheService {
-  static const String _prefijoCache = 'offline_cache_';
+  static const String prefijoCache = 'offline_cache_';
+  static const Duration ttlPredeterminado = Duration(hours: 24);
 
   final SecureKeyValueStore _store;
   final DateTime Function() _reloj;
+  final Duration ttlMaximo;
 
   OfflineCacheService({
     SecureKeyValueStore? store,
     DateTime Function()? reloj,
+    this.ttlMaximo = ttlPredeterminado,
   }) : _store = store ?? const SharedPreferencesKeyValueStore(),
        _reloj = reloj ?? DateTime.now;
 
@@ -35,7 +35,7 @@ class OfflineCacheService {
         'guardado_en': _reloj().toIso8601String(),
         'datos': datos,
       });
-      await _store.write(key: '$_prefijoCache$clave', value: payload);
+      await _store.write(key: '$prefijoCache$clave', value: payload);
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas sin canal registrado
     } on PlatformException {
@@ -46,7 +46,7 @@ class OfflineCacheService {
   // Recupera una entrada JSON previamente guardada en cache
   Future<RegistroCache?> leerJson(String clave) async {
     try {
-      final String? raw = await _store.read(key: '$_prefijoCache$clave');
+      final String? raw = await _store.read(key: '$prefijoCache$clave');
       if (raw == null || raw.isEmpty) {
         return null;
       }
@@ -61,6 +61,12 @@ class OfflineCacheService {
           ? null
           : DateTime.tryParse(fechaRaw);
       if (guardadoEn == null) {
+        return null;
+      }
+
+      // Descarta entradas vencidas para no mostrar datos de sesiones anteriores
+      if (!guardadoEn.add(ttlMaximo).isAfter(_reloj())) {
+        await eliminarClave(clave);
         return null;
       }
 
@@ -80,7 +86,23 @@ class OfflineCacheService {
   // Elimina una clave puntual del cache local
   Future<void> eliminarClave(String clave) async {
     try {
-      await _store.delete(key: '$_prefijoCache$clave');
+      await _store.delete(key: '$prefijoCache$clave');
+    } on MissingPluginException {
+      // Ignora falta de plugin nativo en pruebas sin canal registrado
+    } on PlatformException {
+      // Evita fallos no controlados al limpiar cache
+    }
+  }
+
+  // Borra todas las entradas de cache para evitar fugas entre usuarios
+  Future<void> limpiarTodo() async {
+    try {
+      final Set<String> claves = await _store.keys();
+      for (final String clave in claves) {
+        if (clave.startsWith(prefijoCache)) {
+          await _store.delete(key: clave);
+        }
+      }
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas sin canal registrado
     } on PlatformException {

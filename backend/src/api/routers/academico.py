@@ -37,6 +37,7 @@ CoordinadorDep = Annotated[AuthUser, Depends(require_roles("coordinador"))]
     "/alumnos",
     response_model=list[AlumnoResponse],
     summary="Listar alumnos registrados (filtrable por Shard Key id_campus)",
+    dependencies=[Depends(require_roles("profesor", "coordinador"))],
 )
 def listar_alumnos(
     service: InscripcionServiceDep,
@@ -54,6 +55,7 @@ def listar_alumnos(
     "/alumnos/{matricula}",
     response_model=AlumnoResponse,
     summary="Consultar perfil institucional de un Alumno por matricula",
+    dependencies=[Depends(require_roles("profesor", "coordinador"))],
 )
 def obtener_alumno(
     matricula: str,
@@ -69,6 +71,7 @@ def obtener_alumno(
     response_model=AlumnoResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Registrar un nuevo Alumno en el dominio",
+    dependencies=[Depends(require_roles("profesor", "coordinador"))],
 )
 def crear_alumno(
     payload: AlumnoCreateRequest,
@@ -115,6 +118,7 @@ def listar_materias(
     response_model=MateriaResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Registrar una nueva Materia en el catalogo",
+    dependencies=[Depends(require_roles("profesor", "coordinador"))],
 )
 def crear_materia(
     payload: MateriaCreateRequest,

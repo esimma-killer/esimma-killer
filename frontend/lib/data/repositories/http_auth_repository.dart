@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/services/offline_cache_service.dart';
 import '../../core/services/session_storage.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../../domain/exceptions/api_exception.dart';
@@ -16,6 +17,7 @@ class HttpAuthRepository implements AuthRepository {
 
   final ApiClient apiClient;
   final SessionStorage _storage;
+  final OfflineCacheService? offlineCache;
   final DateTime Function() _reloj;
   final bool habilitarRetardoProgresivo;
 
@@ -27,6 +29,7 @@ class HttpAuthRepository implements AuthRepository {
   HttpAuthRepository({
     required this.apiClient,
     SessionStorage? storage,
+    this.offlineCache,
     DateTime Function()? reloj,
     this.habilitarRetardoProgresivo = true,
   }) : _storage = storage ?? SessionStorage(reloj: reloj),
@@ -159,7 +162,9 @@ class HttpAuthRepository implements AuthRepository {
 
       final bool activo = meRaw['activo'] as bool? ?? true;
       if (!activo) {
-        throw const AuthException('Tu cuenta institucional se encuentra inactiva.');
+        throw const AuthException(
+          'Tu cuenta institucional se encuentra inactiva.',
+        );
       }
 
       final String idUsuario = (meRaw['id_usuario'] ?? '').toString();
@@ -286,16 +291,21 @@ class HttpAuthRepository implements AuthRepository {
     }
   }
 
-  // Restaura la sesion guardada si sigue vigente
+  // Restaura la sesion guardada y borra el cache si la sesion ya expiro
   @override
-  Future<UsuarioSesion?> restaurarSesion() {
-    return _storage.restaurarSesion();
+  Future<UsuarioSesion?> restaurarSesion() async {
+    final UsuarioSesion? sesion = await _storage.restaurarSesion();
+    if (_storage.ultimaSesionExpiro) {
+      await offlineCache?.limpiarTodo();
+    }
+    return sesion;
   }
 
-  // Limpia los tokens JWT almacenados
+  // Limpia tokens y datos offline para no filtrar informacion entre usuarios
   @override
-  Future<void> cerrarSesion() {
-    return _storage.limpiarSesion();
+  Future<void> cerrarSesion() async {
+    await _storage.limpiarSesion();
+    await offlineCache?.limpiarTodo();
   }
 
   // Persiste la preferencia de modo oscuro

@@ -66,6 +66,16 @@ def test_configuracion_y_resolucion_de_shards() -> None:
         settings.obtener_info_shard(99)
 
 
+def test_cors_por_defecto_no_permite_comodines() -> None:
+    """Verifica que CORS use origenes locales concretos y no acepte '*'."""
+    settings = get_settings()
+
+    assert "*" not in settings.cors_origins
+    assert "http://localhost:8080" in settings.cors_origins
+    assert "http://localhost:8090" in settings.cors_origins
+    assert "http://127.0.0.1:8090" in settings.cors_origins
+
+
 def test_creacion_app_fastapi_y_contrato_openapi() -> None:
     """Valida que create_app configure rutas, tags y esquema OpenAPI (/docs)."""
     instancia = create_app()

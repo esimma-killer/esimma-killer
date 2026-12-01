@@ -34,9 +34,16 @@ class ApiClient {
   Future<int?> Function()? campusIdProvider;
   Future<String?> Function()? onRefreshToken;
   Future<void> Function(String motivo)? onSesionExpirada;
+  void Function(ApiException error)? onErrorHttp;
+
+  // Comparte una sola renovacion JWT entre peticiones concurrentes con 401
+  Future<String?>? _refreshEnCurso;
 
   // Estado observable de conectividad para mostrar u ocultar el banner fuera de linea
   final ValueNotifier<bool> modoOfflineNotifier = ValueNotifier<bool>(false);
+
+  // Expone el cache para que el cierre de sesion pueda borrar datos del usuario anterior
+  OfflineCacheService get cacheService => _cacheService;
 
   ApiClient({
     String? baseUrl,
@@ -200,6 +207,39 @@ class ApiClient {
     }
   }
 
+  // Comparte una unica renovacion entre todas las peticiones que reciban 401
+  Future<String?> _renovarTokenCompartido() {
+    final Future<String?>? existente = _refreshEnCurso;
+    if (existente != null) {
+      return existente;
+    }
+
+    late final Future<String?> compartido;
+    compartido = _ejecutarRenovacion().whenComplete(() {
+      if (identical(_refreshEnCurso, compartido)) {
+        _refreshEnCurso = null;
+      }
+    });
+    _refreshEnCurso = compartido;
+    return compartido;
+  }
+
+  // Ejecuta la renovacion real sin propagar excepciones inesperadas al llamador
+  Future<String?> _ejecutarRenovacion() async {
+    try {
+      return await onRefreshToken?.call();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Muestra el aviso global solo para errores que requieren atencion del usuario
+  void _notificarErrorHttp(ApiException error) {
+    if (error.requiereAvisoGlobal) {
+      onErrorHttp?.call(error);
+    }
+  }
+
   // Ejecuta la peticion HTTP con guardia local de sesion, interceptor 401/refresh y errores
   Future<Object?> _ejecutarSolicitud({
     required String metodo,
@@ -232,7 +272,9 @@ class ApiClient {
     final http.Response response;
     try {
       if (metodo == 'GET') {
-        response = await _httpClient.get(uri, headers: headers).timeout(timeout);
+        response = await _httpClient
+            .get(uri, headers: headers)
+            .timeout(timeout);
       } else {
         response = await _httpClient
             .post(
@@ -244,11 +286,13 @@ class ApiClient {
       }
     } on TimeoutException {
       modoOfflineNotifier.value = true;
-      throw const ApiException(
+      const ApiException error = ApiException(
         type: ApiErrorType.tiempoAgotado,
         message:
             'El servidor tardo demasiado en responder. Verifica tu conexion e intenta nuevamente.',
       );
+      _notificarErrorHttp(error);
+      throw error;
     } on http.ClientException {
       modoOfflineNotifier.value = true;
       throw const ApiException(
@@ -276,7 +320,7 @@ class ApiClient {
         incluirAuth &&
         permitirReintentoRefresh &&
         onRefreshToken != null) {
-      final String? nuevoToken = await onRefreshToken!.call();
+      final String? nuevoToken = await _renovarTokenCompartido();
       if (nuevoToken != null && nuevoToken.isNotEmpty) {
         return _ejecutarSolicitud(
           metodo: metodo,
@@ -291,6 +335,7 @@ class ApiClient {
     }
 
     final ApiException errorMapeado = _mapearErrorHttp(response);
+    _notificarErrorHttp(errorMapeado);
     if (errorMapeado.requiereReautenticacion &&
         incluirAuth &&
         onSesionExpirada != null) {
@@ -337,7 +382,8 @@ class ApiClient {
           statusCode: status,
           codigoBackend: codigo,
           message:
-              detalle ?? 'Tu sesion expiro o no es valida. Inicia sesion nuevamente.',
+              detalle ??
+              'Tu sesion expiro o no es valida. Inicia sesion nuevamente.',
         );
       case 403:
         return ApiException(
@@ -345,7 +391,8 @@ class ApiClient {
           statusCode: status,
           codigoBackend: codigo,
           message:
-              detalle ?? 'No cuentas con permisos suficientes para esta accion.',
+              detalle ??
+              'No cuentas con permisos suficientes para esta accion.',
         );
       case 404:
         return ApiException(
@@ -353,7 +400,8 @@ class ApiClient {
           statusCode: status,
           codigoBackend: codigo,
           message:
-              detalle ?? 'El recurso solicitado no fue encontrado en el campus.',
+              detalle ??
+              'El recurso solicitado no fue encontrado en el campus.',
         );
       default:
         if (status >= 500) {

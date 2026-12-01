@@ -8,7 +8,6 @@ import jwt
 
 from src.core.config import Settings
 
-
 _BCRYPT_MAX_PASSWORD_BYTES = 72
 
 

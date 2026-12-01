@@ -14,6 +14,7 @@ from src.api.routers import (
 from src.api.routers.analitica import router as analitica_router
 from src.core.config import get_settings
 from src.domain.exceptions import DominioError, RecursoNoEncontradoError
+from src.security.rate_limit import LoginRateLimiter
 
 OPENAPI_TAGS = [
     {
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
     )
+    application.state.login_rate_limiter = LoginRateLimiter()
 
     application.add_middleware(
         CORSMiddleware,

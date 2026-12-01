@@ -29,6 +29,11 @@ class _MemoriaSecureStore implements SecureKeyValueStore {
   Future<void> delete({required String key}) async {
     datos.remove(key);
   }
+
+  @override
+  Future<Set<String>> keys() async {
+    return datos.keys.toSet();
+  }
 }
 
 void main() {
@@ -80,27 +85,33 @@ void main() {
       expect(esCorreoInstitucionalAprobado('al 123456@edu.uaa.mx'), isFalse);
     });
 
-    test('Acepta todos los patrones institucionales y casos demo aprobados', () {
-      expect(esCorreoInstitucionalAprobado('al123456@edu.uaa.mx'), isTrue);
-      expect(
-        esCorreoInstitucionalAprobado('  AL123456@EDU.UAA.MX  '),
-        isTrue,
-      );
-      expect(
-        esCorreoInstitucionalAprobado('alumno.central@edu.uaa.mx'),
-        isTrue,
-      );
-      expect(esCorreoInstitucionalAprobado('docente00001@edu.uaa.mx'), isTrue);
-      expect(
-        esCorreoInstitucionalAprobado('profesor.central@edu.uaa.mx'),
-        isTrue,
-      );
-      expect(esCorreoInstitucionalAprobado('coordinador@edu.uaa.mx'), isTrue);
-      expect(
-        esCorreoInstitucionalAprobado('francisco.sanchez@edu.uaa.mx'),
-        isTrue,
-      );
-    });
+    test(
+      'Acepta todos los patrones institucionales y casos demo aprobados',
+      () {
+        expect(esCorreoInstitucionalAprobado('al123456@edu.uaa.mx'), isTrue);
+        expect(
+          esCorreoInstitucionalAprobado('  AL123456@EDU.UAA.MX  '),
+          isTrue,
+        );
+        expect(
+          esCorreoInstitucionalAprobado('alumno.central@edu.uaa.mx'),
+          isTrue,
+        );
+        expect(
+          esCorreoInstitucionalAprobado('docente00001@edu.uaa.mx'),
+          isTrue,
+        );
+        expect(
+          esCorreoInstitucionalAprobado('profesor.central@edu.uaa.mx'),
+          isTrue,
+        );
+        expect(esCorreoInstitucionalAprobado('coordinador@edu.uaa.mx'), isTrue);
+        expect(
+          esCorreoInstitucionalAprobado('francisco.sanchez@edu.uaa.mx'),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('LoginScreen, Microsoft Authenticator mock y sesion de 48 horas', () {
@@ -384,6 +395,34 @@ void main() {
           find.byType(Scaffold),
         );
         expect(scaffold.backgroundColor, AppColors.darkBackground);
+      },
+    );
+
+    testWidgets(
+      'Rechaza contrasenas que superan los 72 bytes UTF-8 de bcrypt',
+      (WidgetTester tester) async {
+        final MockAuthRepository repo = crearRepositorioPrueba();
+
+        await tester.pumpWidget(
+          envolverLogin(repository: repo, onLoginExitoso: (_) {}),
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('login-correo-field')),
+          'al123456@edu.uaa.mx',
+        );
+        await tester.enterText(
+          find.byKey(const Key('login-clave-field')),
+          'ñ' * 40,
+        );
+        await tester.tap(find.byKey(const Key('login-submit-button')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('La contrasena debe tener entre 8 y 72 caracteres.'),
+          findsOneWidget,
+        );
+        expect(find.text('Microsoft Authenticator'), findsNothing);
       },
     );
 
