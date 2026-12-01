@@ -28,12 +28,14 @@ class InteractiveCampusMapSection extends StatefulWidget {
   final PortalRepository repository;
   final int initialCampusId;
   final VoidCallback? onBackToHome;
+  final GeolocationServiceUaa? geolocationService;
 
   const InteractiveCampusMapSection({
     super.key,
     required this.repository,
     this.initialCampusId = 1,
     this.onBackToHome,
+    this.geolocationService,
   });
 
   @override
@@ -52,6 +54,7 @@ class _InteractiveCampusMapSectionState
   bool _mostrarSugerencias = false;
   bool _mostrarPanelRutas = false;
   bool _panelRutasCerradoPorUsuario = false;
+  bool _barraManualCerradaPorUsuario = false;
   bool _modoVectorialEstilizado = true;
   bool _zoomInicialAplicado = false;
 
@@ -76,7 +79,7 @@ class _InteractiveCampusMapSectionState
       ];
 
   // Estado de geolocalizacion automatica en tiempo real y recorte progresivo de ruta
-  final GeolocationServiceUaa _geolocationService = GeolocationServiceUaa();
+  late final GeolocationServiceUaa _geolocationService;
   StreamSubscription<LecturaGpsUsuario>? _gpsSubscription;
   EstadoUbicacionMapaUaa _estadoUbicacion =
       EstadoUbicacionMapaUaa.buscandoPermiso;
@@ -128,6 +131,7 @@ class _InteractiveCampusMapSectionState
   @override
   void initState() {
     super.initState();
+    _geolocationService = widget.geolocationService ?? GeolocationServiceUaa();
     _idCampusMapa = widget.initialCampusId;
     _inicializarRutaPorDefecto(_idCampusMapa);
     _iniciarDeteccionUbicacionAutomatica();
@@ -174,8 +178,6 @@ class _InteractiveCampusMapSectionState
               if (_estadoUbicacion !=
                   EstadoUbicacionMapaUaa.permisoDenegadoManual) {
                 _ocultarBannerUbicacion = false;
-                _mostrarPanelRutas = true;
-                _panelRutasCerradoPorUsuario = false;
                 _mostrarSugerencias = false;
               }
               _estadoUbicacion = EstadoUbicacionMapaUaa.permisoDenegadoManual;
@@ -202,15 +204,13 @@ class _InteractiveCampusMapSectionState
           if (_estadoUbicacion !=
               EstadoUbicacionMapaUaa.permisoDenegadoManual) {
             _ocultarBannerUbicacion = false;
-            _mostrarPanelRutas = true;
-            _panelRutasCerradoPorUsuario = false;
             _mostrarSugerencias = false;
           }
           _estadoUbicacion = EstadoUbicacionMapaUaa.permisoDenegadoManual;
           _mensajeEstadoUbicacion = 'Modo manual • GPS no disponible';
           _progresoRecorridoUsuario = 0.0;
           _posicionUsuarioEnVivo = null;
-              _precisionGpsMetros = 0.0;
+          _precisionGpsMetros = 0.0;
         });
       },
     );
@@ -264,8 +264,6 @@ class _InteractiveCampusMapSectionState
       setState(() {
         if (_estadoUbicacion != EstadoUbicacionMapaUaa.fueraDelCampus) {
           _ocultarBannerUbicacion = false;
-          _mostrarPanelRutas = true;
-          _panelRutasCerradoPorUsuario = false;
           _mostrarSugerencias = false;
         }
         _estadoUbicacion = EstadoUbicacionMapaUaa.fueraDelCampus;
@@ -774,6 +772,10 @@ class _InteractiveCampusMapSectionState
     });
   }
 
+  // Indica si la vista actual corresponde a pantalla de telefono
+  bool get _esPantallaMovil =>
+      mounted && MediaQuery.of(context).size.width < 700;
+
   // Registra un edificio en la lista de recientes y mantiene el Acceso Principal como primera entrada sugerida
   void _seleccionarEdificioDestino(
     EdificioMapaUaa edificio, {
@@ -801,6 +803,10 @@ class _InteractiveCampusMapSectionState
       _busquedaTexto = '${edificio.codigo} - ${edificio.nombre}';
       _searchController.text = _busquedaTexto;
       _mostrarSugerencias = false;
+      if (_esPantallaMovil && _mostrarPanelRutas) {
+        _mostrarPanelRutas = false;
+        _barraManualCerradaPorUsuario = false;
+      }
       _historialRecientesIds.remove(edificio.idNodo);
       _historialRecientesIds.insert(0, edificio.idNodo);
       if (_historialRecientesIds.length > 8) {
@@ -883,6 +889,10 @@ class _InteractiveCampusMapSectionState
       _precisionGpsMetros = 0.0;
       _mostrarSugerencias = false;
       _origenManual = true;
+      if (_esPantallaMovil && _mostrarPanelRutas) {
+        _mostrarPanelRutas = false;
+        _barraManualCerradaPorUsuario = false;
+      }
       _actualizarServicioCercanoSegunOrigen();
     });
   }
@@ -1747,12 +1757,15 @@ class _InteractiveCampusMapSectionState
           _buildLeftRailItem(
             icono: Icons.directions_outlined,
             etiqueta: 'Rutas',
-            activo: _mostrarPanelRutas,
+            activo: _mostrarPanelRutas ||
+                (_esModoManual && !_panelRutasCerradoPorUsuario),
             isDark: isDark,
             onTap: () {
+              final bool visibleActualmente = _mostrarPanelRutas ||
+                  (_esModoManual && !_panelRutasCerradoPorUsuario);
               setState(() {
-                _mostrarPanelRutas = !_mostrarPanelRutas;
-                _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
+                _mostrarPanelRutas = !visibleActualmente;
+                _panelRutasCerradoPorUsuario = visibleActualmente;
                 _mostrarSugerencias = false;
               });
             },
@@ -1892,7 +1905,7 @@ class _InteractiveCampusMapSectionState
     );
   }
 
-  // Encabezado flotante superior estilo Google Maps con insignia de tiempo de recorrido arriba
+  // Encabezado flotante superior estilo Google Maps con barra compacta de modo manual en celular
   Widget _buildTopGoogleMapsFloatingHeader({
     required ThemeData theme,
     required bool isDark,
@@ -1901,10 +1914,15 @@ class _InteractiveCampusMapSectionState
     required List<EdificioMapaUaa> sugerencias,
     required RutaPeatonalUaa rutaActiva,
   }) {
+    final bool mostrarTarjetaRutas =
+        _mostrarPanelRutas ||
+        (!isMobile && _esModoManual && !_panelRutasCerradoPorUsuario);
+
     final Widget searchPillColumn = _buildGoogleMapsSearchPillAndDropdowns(
       theme: theme,
       isDark: isDark,
       isMobile: isMobile,
+      mostrarTarjetaRutas: mostrarTarjetaRutas,
       todosEdificios: todosEdificios,
       sugerencias: sugerencias,
       rutaActiva: rutaActiva,
@@ -1918,7 +1936,9 @@ class _InteractiveCampusMapSectionState
       isDark: isDark,
     );
 
-    final Widget? locationBanner = _ocultarBannerUbicacion
+    // En celular el modo manual ya se comunica en su barra compacta o chip persistente para no duplicar mensajes
+    final Widget? locationBanner =
+        _ocultarBannerUbicacion || (isMobile && _esModoManual)
         ? null
         : Align(
             alignment: Alignment.centerLeft,
@@ -1934,7 +1954,17 @@ class _InteractiveCampusMapSectionState
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           searchPillColumn,
-          if (!_mostrarSugerencias && !_mostrarPanelRutas) ...<Widget>[
+          if (!_mostrarSugerencias && !mostrarTarjetaRutas) ...<Widget>[
+            if (_esModoManual) ...<Widget>[
+              const SizedBox(height: 6),
+              if (!_barraManualCerradaPorUsuario)
+                _buildBarraCompactaModoManual(isDark: isDark)
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _buildChipRutaManualPersistente(isDark: isDark),
+                ),
+            ],
             const SizedBox(height: 8),
             categoryChipsRow,
             if (locationBanner != null) ...<Widget>[
@@ -1966,7 +1996,7 @@ class _InteractiveCampusMapSectionState
                   ),
                   if (locationBanner != null &&
                       !_mostrarSugerencias &&
-                      !_mostrarPanelRutas) ...<Widget>[
+                      !mostrarTarjetaRutas) ...<Widget>[
                     const SizedBox(height: 6),
                     locationBanner,
                   ],
@@ -1976,6 +2006,150 @@ class _InteractiveCampusMapSectionState
           ],
         ),
       ],
+    );
+  }
+
+  // Barra compacta de una sola linea para el modo manual en celular
+  Widget _buildBarraCompactaModoManual({required bool isDark}) {
+    final Color cardBg = isDark ? AppColors.darkSurface : Colors.white;
+    final Color borderCol = isDark
+        ? AppColors.darkBorder
+        : const Color(0xFFDADCE0);
+
+    return Material(
+      key: const Key('barra-modo-manual-compacta'),
+      color: cardBg.withValues(alpha: 0.97),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: borderCol, width: 1.1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+        child: Row(
+          children: <Widget>[
+            const Icon(
+              Icons.edit_location_alt_outlined,
+              size: 16,
+              color: AppColors.secondaryBlue,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Modo manual · Elige origen y destino',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : const Color(0xFF1E293B),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              key: const Key('boton-seleccionar-ruta-manual'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: () {
+                setState(() {
+                  _mostrarPanelRutas = true;
+                  _panelRutasCerradoPorUsuario = false;
+                  _barraManualCerradaPorUsuario = false;
+                  _mostrarSugerencias = false;
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.secondaryBlue,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text(
+                  'Seleccionar',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            InkWell(
+              key: const Key('cerrar-barra-modo-manual'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                setState(() {
+                  _barraManualCerradaPorUsuario = true;
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Chip flotante pequeno y siempre visible cuando el usuario cierra la barra manual en celular
+  Widget _buildChipRutaManualPersistente({required bool isDark}) {
+    final Color chipBg = isDark ? AppColors.darkSurface : Colors.white;
+    final Color borderCol = isDark
+        ? AppColors.darkBorder
+        : const Color(0xFFDADCE0);
+
+    return Material(
+      key: const Key('chip-ruta-manual'),
+      color: chipBg.withValues(alpha: 0.96),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          setState(() {
+            _barraManualCerradaPorUsuario = false;
+            _mostrarSugerencias = false;
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderCol, width: 1.1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(
+                Icons.alt_route,
+                size: 14,
+                color: AppColors.secondaryBlue,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Ruta manual',
+                style: TextStyle(
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w800,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.primaryNavy,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -2075,6 +2249,7 @@ class _InteractiveCampusMapSectionState
     required ThemeData theme,
     required bool isDark,
     required bool isMobile,
+    required bool mostrarTarjetaRutas,
     required List<EdificioMapaUaa> todosEdificios,
     required List<EdificioMapaUaa> sugerencias,
     required RutaPeatonalUaa rutaActiva,
@@ -2108,8 +2283,8 @@ class _InteractiveCampusMapSectionState
                     widget.onBackToHome!();
                   } else {
                     setState(() {
-                      _mostrarPanelRutas = !_mostrarPanelRutas;
-                      _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
+                      _mostrarPanelRutas = !mostrarTarjetaRutas;
+                      _panelRutasCerradoPorUsuario = mostrarTarjetaRutas;
                       _mostrarSugerencias = false;
                     });
                   }
@@ -2209,8 +2384,11 @@ class _InteractiveCampusMapSectionState
                   borderRadius: BorderRadius.circular(18),
                   onTap: () {
                     setState(() {
-                      _mostrarPanelRutas = !_mostrarPanelRutas;
-                      _panelRutasCerradoPorUsuario = !_mostrarPanelRutas;
+                      _mostrarPanelRutas = !mostrarTarjetaRutas;
+                      _panelRutasCerradoPorUsuario = mostrarTarjetaRutas;
+                      if (isMobile && !mostrarTarjetaRutas) {
+                        _barraManualCerradaPorUsuario = false;
+                      }
                       _mostrarSugerencias = false;
                     });
                   },
@@ -2333,11 +2511,12 @@ class _InteractiveCampusMapSectionState
           ),
         ],
 
-        if (_mostrarPanelRutas && !_mostrarSugerencias) ...<Widget>[
+        if (mostrarTarjetaRutas && !_mostrarSugerencias) ...<Widget>[
           const SizedBox(height: 6),
           _buildCollapsibleRouteDrawerCard(
             theme: theme,
             isDark: isDark,
+            isMobile: isMobile,
             todosEdificios: todosEdificios,
             rutaActiva: rutaActiva,
           ),
@@ -2566,6 +2745,7 @@ class _InteractiveCampusMapSectionState
   Widget _buildCollapsibleRouteDrawerCard({
     required ThemeData theme,
     required bool isDark,
+    required bool isMobile,
     required List<EdificioMapaUaa> todosEdificios,
     required RutaPeatonalUaa rutaActiva,
   }) {
@@ -2640,6 +2820,9 @@ class _InteractiveCampusMapSectionState
                   setState(() {
                     _mostrarPanelRutas = false;
                     _panelRutasCerradoPorUsuario = true;
+                    if (isMobile) {
+                      _barraManualCerradaPorUsuario = false;
+                    }
                   });
                 },
                 icon: const Icon(Icons.close, size: 18),
@@ -2731,9 +2914,6 @@ class _InteractiveCampusMapSectionState
   void _mostrarInterfazCompleta() {
     setState(() {
       _modoDespejado = false;
-      if (_esModoManual && !_panelRutasCerradoPorUsuario) {
-        _mostrarPanelRutas = true;
-      }
     });
   }
 

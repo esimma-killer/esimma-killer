@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:esimma_frontend/core/services/geolocation_service.dart';
 import 'package:esimma_frontend/data/repositories/portal_repository.dart';
 import 'package:esimma_frontend/domain/entities/aviso_institucional.dart';
@@ -804,4 +806,174 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Modo manual en celular muestra barra compacta con Seleccionar, chip Ruta manual y no reabre tarjeta con cambios GPS',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _FakeGeolocationService fakeGps = _FakeGeolocationService();
+      addTearDown(fakeGps.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: const PortalRepository(),
+              initialCampusId: 1,
+              geolocationService: fakeGps,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Emite lectura GPS fuera de la UAA para entrar a modo manual
+      fakeGps.emitirLectura(
+        const LecturaGpsUsuario(
+          latitud: 21.8820,
+          longitud: -102.2910,
+          precisionMetros: 15,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Debe verse la barra compacta de una sola linea y NO la tarjeta grande ni el banner duplicado
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsOneWidget);
+      expect(find.text('Modo manual · Elige origen y destino'), findsOneWidget);
+      expect(find.text('Seleccionar'), findsOneWidget);
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+      expect(find.textContaining('Fuera de la UAA'), findsNothing);
+
+      // Al pulsar Seleccionar se abre la tarjeta completa con origen y destino
+      await tester.tap(find.byKey(const Key('boton-seleccionar-ruta-manual')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsOneWidget);
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsNothing);
+
+      // Al cerrar la tarjeta con X vuelve a la barra compacta
+      await tester.tap(find.byTooltip('Cerrar selector de ruta'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsOneWidget);
+
+      // Al elegir un origen desde la tarjeta vuelve automaticamente a la barra compacta
+      await tester.tap(find.byKey(const Key('boton-seleccionar-ruta-manual')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('selector-origen')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Acceso Norte (Edif. 300)'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsOneWidget);
+
+      // Al cerrar la barra compacta con X deja el chip flotante persistente Ruta manual
+      await tester.tap(find.byKey(const Key('cerrar-barra-modo-manual')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsNothing);
+      expect(find.byKey(const Key('chip-ruta-manual')), findsOneWidget);
+      expect(find.text('Ruta manual'), findsOneWidget);
+
+      // Un nuevo evento GPS no debe reabrir la tarjeta completa
+      fakeGps.emitirError(true, 'Permiso denegado');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+      expect(find.byKey(const Key('chip-ruta-manual')), findsOneWidget);
+
+      // Al tocar el chip Ruta manual se vuelve a mostrar la barra compacta
+      await tester.tap(find.byKey(const Key('chip-ruta-manual')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Modo manual en escritorio conserva la tarjeta completa y no la reabre tras cerrarla',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _FakeGeolocationService fakeGps = _FakeGeolocationService();
+      addTearDown(fakeGps.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InteractiveCampusMapSection(
+              repository: const PortalRepository(),
+              initialCampusId: 1,
+              geolocationService: fakeGps,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      fakeGps.emitirError(true, 'GPS no disponible');
+      await tester.pumpAndSettle();
+
+      // En escritorio se conserva la tarjeta completa en modo manual
+      expect(find.byKey(const Key('selector-origen')), findsOneWidget);
+      expect(find.byKey(const Key('barra-modo-manual-compacta')), findsNothing);
+
+      // Si el usuario cierra la tarjeta, un nuevo evento de GPS no vuelve a abrirla
+      await tester.tap(find.byTooltip('Cerrar selector de ruta'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+
+      fakeGps.emitirLectura(
+        const LecturaGpsUsuario(
+          latitud: 21.8820,
+          longitud: -102.2910,
+          precisionMetros: 12,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('selector-origen')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+// Servicio de geolocalizacion controlado para pruebas de modo manual y cambios de GPS
+class _FakeGeolocationService extends GeolocationServiceUaa {
+  final StreamController<LecturaGpsUsuario> _controller =
+      StreamController<LecturaGpsUsuario>.broadcast();
+  void Function(bool permisoDenegado, String mensaje)? _onError;
+
+  @override
+  Stream<LecturaGpsUsuario> iniciarSeguimientoTiempoReal({
+    required void Function(bool permisoDenegado, String mensaje) onError,
+  }) {
+    _onError = onError;
+    return _controller.stream;
+  }
+
+  void emitirLectura(LecturaGpsUsuario lectura) {
+    if (!_controller.isClosed) {
+      _controller.add(lectura);
+    }
+  }
+
+  void emitirError(bool permisoDenegado, String mensaje) {
+    _onError?.call(permisoDenegado, mensaje);
+  }
+
+  @override
+  void detenerSeguimiento() {}
+
+  void dispose() {
+    _controller.close();
+  }
 }
