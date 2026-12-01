@@ -1,0 +1,63 @@
+name: PostgreSQL Issue #18
+
+on:
+  push:
+    branches:
+      - "database/issue-18-postgresql"
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  postgresql-issue-18:
+    name: "PostgreSQL Schema and Partition Tests"
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: esimma
+          POSTGRES_PASSWORD: esimma
+          POSTGRES_DB: esimma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U esimma -d esimma"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar cliente PostgreSQL
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Crear esquema relacional y particiones
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma \
+            -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/01_schema.sql
+
+      - name: Crear vistas
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma \
+            -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/02_vistas.sql
+
+      - name: Insertar datos y ejecutar comprobaciones
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma \
+            -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/03_pruebas.sql
