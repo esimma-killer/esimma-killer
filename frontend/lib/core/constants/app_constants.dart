@@ -3,9 +3,9 @@ class AppConstants {
   // Constructor privado para evitar instanciacion
   const AppConstants._();
 
-  static const String appName = 'UAA | Alumno';
-  static const String appNameAlumno = 'UAA | Alumno';
-  static const String appNameProfesor = 'UAA | Profesor';
+  static const String appName = 'LumenUAA';
+  static const String appNameAlumno = 'LumenUAA | Alumno';
+  static const String appNameProfesor = 'LumenUAA | Profesor';
   static const String appSubtitle =
       'Portal Institucional y Aula Virtual Universitaria';
   static const String institutionName =

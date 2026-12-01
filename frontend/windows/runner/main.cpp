@@ -50,7 +50,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   const Win32Window::Size size(
       static_cast<unsigned int>(window_w),
       static_cast<unsigned int>(window_h));
-  if (!window.Create(L"UAA | Alumno - Inicio", origin, size)) {
+  if (!window.Create(L"LumenUAA | Alumno - Inicio", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -26,7 +26,7 @@ class _EsimmaAppState extends State<EsimmaApp> {
   bool _isDarkMode = false;
   bool _esProfesor = false;
   String _vistaActual = 'Inicio';
-  String _tabTitle = 'UAA | Alumno - Inicio';
+  String _tabTitle = 'LumenUAA | Alumno - Inicio';
 
   // Alterna entre el modo visual claro y el modo oscuro con interpolacion suave
   void _toggleTheme() {
@@ -44,7 +44,7 @@ class _EsimmaAppState extends State<EsimmaApp> {
       _vistaActual = vista;
     }
     final String rol = _esProfesor ? 'Profesor' : 'Alumno';
-    final String nuevoTitulo = 'UAA | $rol - $_vistaActual';
+    final String nuevoTitulo = 'LumenUAA | $rol - $_vistaActual';
     if (_tabTitle != nuevoTitulo) {
       setState(() {
         _tabTitle = nuevoTitulo;
