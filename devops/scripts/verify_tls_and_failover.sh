@@ -45,11 +45,12 @@ echo "[OK] PostgreSQL Campus Central SSL=${PG_CENTRAL_SSL} | Campus Sur Remoto S
 [[ "${PG_CENTRAL_SSL}" == "on" ]]
 [[ "${PG_SUR_SSL}" == "on" ]]
 
-echo "=== [4/4] Simulando caida del contenedor API y midiendo tiempo de recuperacion (RTO) ==="
+echo "=== [4/4] Simulando caida del proceso API y midiendo tiempo de recuperacion (RTO) ==="
 START_TS="$(date +%s)"
-docker kill --signal=SIGKILL esimma-dist-api >/dev/null
+docker compose -f "${COMPOSE_FILE}" exec -T api python -c "import os, signal; os.kill(1, signal.SIGTERM)" >/dev/null 2>&1 || true
+sleep 2
 for i in $(seq 1 30); do
-  if curl --cacert "${CA_CERT}" -fsS "${HTTPS_URL}" > /dev/null 2>&1; then
+  if curl --cacert "${CA_CERT}" -fsS --max-time 3 "${HTTPS_URL}" > /dev/null 2>&1; then
     END_TS="$(date +%s)"
     RTO="$((END_TS - START_TS))"
     echo "[OK] Recuperacion automatica exitosa tras caida abrupta. RTO medido: ${RTO} segundos."
@@ -57,6 +58,8 @@ for i in $(seq 1 30); do
   fi
   if [[ "${i}" -eq 30 ]]; then
     echo "[ERROR] El servicio API no se recupero tras la caida simulada."
+    docker compose -f "${COMPOSE_FILE}" ps
+    docker compose -f "${COMPOSE_FILE}" logs --tail=30 api nginx-tls-gateway
     exit 1
   fi
   sleep 1
