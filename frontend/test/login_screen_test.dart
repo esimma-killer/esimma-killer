@@ -7,6 +7,7 @@ import 'package:esimma_frontend/domain/entities/portal_models.dart';
 import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/domain/exceptions/auth_exception.dart';
 import 'package:esimma_frontend/main.dart';
+import 'package:esimma_frontend/presentation/screens/dashboard_screen.dart';
 import 'package:esimma_frontend/presentation/screens/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,12 +266,17 @@ void main() {
           expect(store.datos.containsKey('password'), isFalse);
           expect(store.datos.values.contains(clave), isFalse);
 
-          // Al pulsar E-SIIMA abre el destino del rol inmediatamente
+          // Al pulsar E-SIIMA abre el Dashboard institucional del rol inmediatamente
           await tester.tap(find.text('E-SIIMA').first);
           await tester.pump(const Duration(milliseconds: 300));
 
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          expect(find.text('Bienvenido, $rol'), findsOneWidget);
           expect(
-            find.text('Sesion iniciada como $rol | $campus'),
+            find.descendant(
+              of: find.byKey(const Key('dashboard-campus-chip')),
+              matching: find.text(campus),
+            ),
             findsOneWidget,
           );
         }

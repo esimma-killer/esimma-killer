@@ -1,0 +1,2507 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/constants/app_constants.dart';
+import '../../core/network/api_client.dart';
+import '../../core/theme/app_colors.dart';
+import '../../data/repositories/api_portal_repository.dart';
+import '../../domain/entities/usuario_sesion.dart';
+import '../../domain/exceptions/api_exception.dart';
+import '../widgets/course_card.dart';
+import '../widgets/dashboard_summary_card.dart';
+import '../widgets/empty_state_card.dart';
+import '../widgets/section_loading_placeholder.dart';
+import 'course_detail_screen.dart';
+
+// Destinos principales del shell autenticado de LumenUAA (Issue #28)
+enum DashboardSection { inicio, cursos, perfil }
+
+// Contenedor autenticado responsivo con Inicio, Cursos y Perfil conectado a la API REST
+class DashboardScreen extends StatefulWidget {
+  final UsuarioSesion sesion;
+  final ApiPortalRepository apiPortalRepository;
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
+  final VoidCallback onCerrarSesion;
+  final VoidCallback? onAbrirPortalPublico;
+  final ValueChanged<String>? onSectionChanged;
+  final ValueListenable<bool>? modoOfflineListenable;
+  final DashboardSection seccionInicial;
+
+  const DashboardScreen({
+    super.key,
+    required this.sesion,
+    required this.apiPortalRepository,
+    required this.isDarkMode,
+    required this.onToggleTheme,
+    required this.onCerrarSesion,
+    this.onAbrirPortalPublico,
+    this.onSectionChanged,
+    this.modoOfflineListenable,
+    this.seccionInicial = DashboardSection.inicio,
+  });
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  late DashboardSection _seccionActiva;
+  final TextEditingController _busquedaController = TextEditingController();
+  String _consultaBusqueda = '';
+  FiltroCursos _filtroCursos = FiltroCursos.todas;
+
+  bool _cargandoInicial = true;
+  bool _sincronizando = false;
+  bool _materiasDesdeCache = false;
+  bool _inscripcionesDesdeCache = false;
+  bool _avisosDesdeCache = false;
+  bool _sinConexion = false;
+
+  List<MateriaApiModel> _materias = <MateriaApiModel>[];
+  List<InscripcionApiModel> _inscripciones = <InscripcionApiModel>[];
+  List<AvisoApiModel> _avisos = <AvisoApiModel>[];
+  List<EventoCalendarioApiModel> _eventosCalendario =
+      <EventoCalendarioApiModel>[];
+  String _periodoActual = '';
+  DateTime _mesCalendario = DateTime(DateTime.now().year, DateTime.now().month);
+  bool _calendarioExpandido = false;
+  String? _errorMaterias;
+
+  @override
+  void initState() {
+    super.initState();
+    _seccionActiva = widget.seccionInicial;
+    _sinConexion = widget.modoOfflineListenable?.value ?? false;
+    widget.modoOfflineListenable?.addListener(_onModoOfflineChanged);
+    _cargarDatos();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.modoOfflineListenable != widget.modoOfflineListenable) {
+      oldWidget.modoOfflineListenable?.removeListener(_onModoOfflineChanged);
+      _sinConexion = widget.modoOfflineListenable?.value ?? _sinConexion;
+      widget.modoOfflineListenable?.addListener(_onModoOfflineChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.modoOfflineListenable?.removeListener(_onModoOfflineChanged);
+    _busquedaController.dispose();
+    super.dispose();
+  }
+
+  // Sincroniza el indicador local cuando cambia el estado offline del cliente HTTP
+  void _onModoOfflineChanged() {
+    final bool nuevoEstado = widget.modoOfflineListenable?.value ?? false;
+    if (mounted && nuevoEstado != _sinConexion) {
+      setState(() {
+        _sinConexion = nuevoEstado;
+      });
+    }
+  }
+
+  // Indica si al menos una fuente mostrada proviene del cache fuera de linea
+  bool get _desdeCache =>
+      _materiasDesdeCache || _inscripcionesDesdeCache || _avisosDesdeCache;
+
+  // Titulo sobrio correspondiente a cada destino del shell
+  String _tituloSeccion(DashboardSection seccion) {
+    switch (seccion) {
+      case DashboardSection.inicio:
+        return 'Inicio';
+      case DashboardSection.cursos:
+        return 'Cursos';
+      case DashboardSection.perfil:
+        return 'Perfil';
+    }
+  }
+
+  // Cambia la seccion activa conservando el estado mediante IndexedStack
+  void _seleccionarSeccion(DashboardSection nuevaSeccion) {
+    if (_seccionActiva == nuevaSeccion) {
+      return;
+    }
+    setState(() {
+      _seccionActiva = nuevaSeccion;
+    });
+    widget.onSectionChanged?.call(_tituloSeccion(nuevaSeccion));
+  }
+
+  // Carga en paralelo materias, inscripciones y avisos con tolerancia independiente a fallos
+  Future<void> _cargarDatos() async {
+    if (_sincronizando) {
+      return;
+    }
+
+    setState(() {
+      _sincronizando = true;
+      _errorMaterias = null;
+    });
+
+    List<MateriaApiModel> nuevasMaterias = _materias;
+    bool materiasCache = _materiasDesdeCache;
+    String? errorMaterias;
+
+    List<InscripcionApiModel> nuevasInscripciones = _inscripciones;
+    bool inscripcionesCache = _inscripcionesDesdeCache;
+
+    List<AvisoApiModel> nuevosAvisos = _avisos;
+    List<EventoCalendarioApiModel> nuevosEventos = _eventosCalendario;
+    String nuevoPeriodo = _periodoActual;
+    bool avisosCache = _avisosDesdeCache;
+
+    Future<void> cargarMaterias() async {
+      try {
+        final RespuestaApi<List<MateriaApiModel>> respuesta = await widget
+            .apiPortalRepository
+            .listarMaterias(idCampus: widget.sesion.idCampus);
+        nuevasMaterias = respuesta.datos;
+        materiasCache = respuesta.desdeCache;
+      } on ApiException catch (excepcion) {
+        errorMaterias = excepcion.message;
+      } catch (_) {
+        errorMaterias = 'No se pudieron cargar las materias del campus.';
+      }
+    }
+
+    Future<void> cargarInscripciones() async {
+      try {
+        final RespuestaApi<List<InscripcionApiModel>> respuesta = await widget
+            .apiPortalRepository
+            .listarInscripciones();
+        nuevasInscripciones = respuesta.datos;
+        inscripcionesCache = respuesta.desdeCache;
+      } on ApiException {
+        // Conserva datos previos o lista vacia si falla inscripciones
+      } catch (_) {
+        // Error silencioso en carga secundaria
+      }
+    }
+
+    Future<void> cargarAvisos() async {
+      try {
+        final RespuestaApi<InformacionDashboardApiModel> respuesta =
+            await widget.apiPortalRepository.obtenerResumenInformacion(
+              idCampus: widget.sesion.idCampus,
+              limiteAvisos: 3,
+            );
+        nuevosAvisos = respuesta.datos.avisos;
+        nuevosEventos = respuesta.datos.eventosCalendario;
+        nuevoPeriodo = respuesta.datos.periodoActual;
+        avisosCache = respuesta.desdeCache;
+      } on ApiException {
+        // Si /informacion no responde, Inicio omite avisos sin bloquear materias
+      } catch (_) {
+        // Error silencioso en carga secundaria
+      }
+    }
+
+    await Future.wait<void>(<Future<void>>[
+      cargarMaterias(),
+      cargarInscripciones(),
+      cargarAvisos(),
+    ]);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _cargandoInicial = false;
+      _sincronizando = false;
+      _materias = nuevasMaterias;
+      _materiasDesdeCache = materiasCache;
+      _errorMaterias = errorMaterias;
+      _inscripciones = nuevasInscripciones;
+      _inscripcionesDesdeCache = inscripcionesCache;
+      _avisos = nuevosAvisos;
+      _eventosCalendario = nuevosEventos;
+      _periodoActual = nuevoPeriodo;
+      _avisosDesdeCache = avisosCache;
+      _sinConexion = widget.modoOfflineListenable?.value ?? _sinConexion;
+    });
+  }
+
+  // Abre la pantalla de detalle de una materia con sus participantes agrupados por campus
+  void _abrirDetalleMateria(MateriaApiModel materia) {
+    final List<InscripcionApiModel> participantes =
+        CursoHelpers.participantesDeMateria(
+          inscripciones: _inscripciones,
+          materiaClave: materia.clave,
+          idCampus: materia.idCampus,
+        );
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext routeContext) => CourseDetailScreen(
+          materia: materia,
+          participantes: participantes,
+          sesion: widget.sesion,
+          desdeCache: _materiasDesdeCache || _inscripcionesDesdeCache,
+        ),
+      ),
+    );
+  }
+
+  // Limpia la busqueda local y restablece el filtro de cursos
+  void _limpiarFiltrosCursos() {
+    _busquedaController.clear();
+    setState(() {
+      _consultaBusqueda = '';
+      _filtroCursos = FiltroCursos.todas;
+    });
+  }
+
+  // Solicita confirmacion breve antes de cerrar sesion y limpiar el cache local
+  Future<void> _confirmarCerrarSesion() async {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+
+    final bool? confirmado = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+            side: BorderSide(color: borderColor, width: 1),
+          ),
+          title: const Text('Cerrar sesion'),
+          content: const Text(
+            'Se cerrara tu sesion actual y se limpiara el cache local de este dispositivo.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('logout-cancel-button'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('logout-confirm-button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                elevation: 0,
+                backgroundColor: AppColors.statusError,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              child: const Text('Cerrar sesion'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmado == true && mounted) {
+      widget.onCerrarSesion();
+    }
+  }
+
+  // Obtiene la inicial visible para el avatar del encabezado y perfil
+  String _inicialUsuario() {
+    final String correo = widget.sesion.correoInstitucional.trim();
+    if (correo.isNotEmpty) {
+      return correo.substring(0, 1).toUpperCase();
+    }
+    return widget.sesion.rolEtiqueta.substring(0, 1).toUpperCase();
+  }
+
+  // Formatea fechas de expiracion de sesion sin dependencias externas
+  String _formatearExpiracion(DateTime fecha) {
+    final DateTime local = fecha.toLocal();
+    final String dia = local.day.toString().padLeft(2, '0');
+    final String mes = local.month.toString().padLeft(2, '0');
+    final String hora = local.hour.toString().padLeft(2, '0');
+    final String minuto = local.minute.toString().padLeft(2, '0');
+    return '$dia/$mes/${local.year} $hora:$minuto';
+  }
+
+  // Construye una grilla fluida por filas que respeta altura intrinseca sin desbordes
+  Widget _buildResponsiveRows({
+    required List<Widget> items,
+    required int columns,
+    double spacing = 16,
+  }) {
+    final int effectiveColumns = (items.length == 2 && columns >= 2)
+        ? 2
+        : columns;
+    final List<Widget> rows = <Widget>[];
+    for (int i = 0; i < items.length; i += effectiveColumns) {
+      final List<Widget> rowChildren = <Widget>[];
+      for (int col = 0; col < effectiveColumns; col++) {
+        final int index = i + col;
+        if (col > 0) {
+          rowChildren.add(SizedBox(width: spacing));
+        }
+        if (index < items.length) {
+          rowChildren.add(Expanded(child: items[index]));
+        } else {
+          rowChildren.add(const Expanded(child: SizedBox.shrink()));
+        }
+      }
+      if (i > 0) {
+        rows.add(SizedBox(height: spacing));
+      }
+      rows.add(
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: rowChildren),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  // Encabezado superior fijo con paleta azul institucional, chip de campus, tema y perfil
+  Widget _buildTopHeader(BuildContext context, double availableWidth) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color headerBg = isDark
+        ? AppColors.darkSurface
+        : AppColors.primaryNavy;
+    final Color headerBorder = isDark
+        ? AppColors.darkBorder
+        : AppColors.darkNavyFooter;
+    final Color headerFg = isDark ? AppColors.darkTextPrimary : Colors.white;
+    final Color headerMutedFg = isDark
+        ? AppColors.darkTextSecondary
+        : Colors.white.withValues(alpha: 0.78);
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+    final bool compactHeader = availableWidth < 640;
+
+    final bool mostrarChipEstado = _sinConexion || _desdeCache;
+    final String estadoTexto = _sinConexion ? 'Sin conexion' : 'Datos en cache';
+
+    final Widget campusChip = Container(
+      key: const Key('dashboard-campus-chip'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceMuted : AppColors.secondaryBlue,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isDark
+              ? AppColors.darkBorder
+              : Colors.white.withValues(alpha: 0.22),
+          width: 1,
+        ),
+      ),
+      child: Text(
+        widget.sesion.campusConShard,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: headerFg,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    final Widget? connectionChip = mostrarChipEstado
+        ? Container(
+            key: const Key('dashboard-connection-chip'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? AppColors.accentCrimson.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: isDark
+                    ? AppColors.accentCrimson.withValues(alpha: 0.5)
+                    : Colors.white.withValues(alpha: 0.28),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: AppColors.accentCrimson,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  estadoTexto,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: headerFg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
+    final Widget syncButton = IconButton(
+      key: const Key('dashboard-sync-button'),
+      onPressed: _sincronizando ? null : _cargarDatos,
+      tooltip: 'Actualizar datos',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        Icons.sync_outlined,
+        size: 20,
+        color: _sincronizando ? headerMutedFg : headerFg,
+      ),
+    );
+
+    final Widget themeToggleButton = IconButton(
+      key: const Key('dashboard-theme-toggle'),
+      onPressed: widget.onToggleTheme,
+      tooltip: widget.isDarkMode
+          ? 'Cambiar a modo claro'
+          : 'Cambiar a modo oscuro',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+        size: 20,
+        color: headerFg,
+      ),
+    );
+
+    final Widget profileMenu = PopupMenuButton<String>(
+      key: const Key('dashboard-profile-menu'),
+      tooltip: 'Menu de cuenta',
+      elevation: 0,
+      color: surfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      onSelected: (String value) {
+        if (value == 'perfil') {
+          _seleccionarSeccion(DashboardSection.perfil);
+        }
+      },
+      itemBuilder: (BuildContext menuContext) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                widget.sesion.rolEtiqueta,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                widget.sesion.correoInstitucional,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'perfil',
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.person_outline, size: 18),
+              SizedBox(width: 8),
+              Text('Ir a Perfil'),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.accentCrimson,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          _inicialUsuario(),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+
+    final Widget? backToPortalCompact = widget.onAbrirPortalPublico == null
+        ? null
+        : IconButton(
+            key: const Key('dashboard-back-to-portal-button'),
+            onPressed: widget.onAbrirPortalPublico,
+            tooltip: 'Regresar al portal principal',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.arrow_back, size: 20, color: headerFg),
+          );
+
+    final Widget? backToPortalDesktop = widget.onAbrirPortalPublico == null
+        ? null
+        : OutlinedButton.icon(
+            key: const Key('dashboard-back-to-portal-button'),
+            onPressed: widget.onAbrirPortalPublico,
+            icon: Icon(Icons.arrow_back, size: 16, color: headerFg),
+            label: Text(
+              'Portal UAA',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: headerFg,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: headerFg,
+              backgroundColor: isDark
+                  ? AppColors.darkSurfaceMuted
+                  : Colors.white.withValues(alpha: 0.12),
+              side: BorderSide(
+                color: isDark
+                    ? AppColors.darkBorder
+                    : Colors.white.withValues(alpha: 0.28),
+                width: 1,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 34),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          );
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: availableWidth < 700 ? 16 : 24,
+        vertical: 12,
+      ),
+      decoration: BoxDecoration(
+        color: headerBg,
+        border: Border(bottom: BorderSide(color: headerBorder, width: 1)),
+      ),
+      child: compactHeader
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    if (backToPortalCompact != null) ...<Widget>[
+                      backToPortalCompact,
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        _tituloSeccion(_seccionActiva),
+                        key: const Key('dashboard-header-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: headerFg,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('sidebar-calendar-toggle'),
+                      onPressed: _abrirCalendarioModal,
+                      tooltip: 'Calendario escolar',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.calendar_month_outlined,
+                        size: 20,
+                        color: headerFg,
+                      ),
+                    ),
+                    themeToggleButton,
+                    syncButton,
+                    const SizedBox(width: 4),
+                    profileMenu,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    campusChip,
+                    ?connectionChip,
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: <Widget>[
+                if (backToPortalDesktop != null) ...<Widget>[
+                  backToPortalDesktop,
+                  const SizedBox(width: 12),
+                ],
+                Text(
+                  _tituloSeccion(_seccionActiva),
+                  key: const Key('dashboard-header-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: headerFg,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        campusChip,
+                        ?connectionChip,
+                        themeToggleButton,
+                        syncButton,
+                        profileMenu,
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  // Barra lateral fija para escritorio (1024-1599 y >= 1600)
+  Widget _buildDesktopSidebar(BuildContext context, double sidebarWidth) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+    final Color activeBg = isDark
+        ? AppColors.secondaryBlue
+        : AppColors.primaryNavy;
+
+    Widget buildNavItem({
+      required DashboardSection section,
+      required IconData icon,
+      required IconData activeIcon,
+      required String label,
+      required Key itemKey,
+    }) {
+      final bool selected = _seccionActiva == section;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: selected ? activeBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            key: itemKey,
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => _seleccionarSeccion(section),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: selected ? activeBg : Colors.transparent,
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    selected ? activeIcon : icon,
+                    size: 20,
+                    color: selected ? Colors.white : textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: selected ? Colors.white : textPrimary,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: sidebarWidth,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        border: Border(right: BorderSide(color: borderColor, width: 1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : AppColors.primaryNavy,
+              border: Border(
+                bottom: BorderSide(
+                  color: isDark ? borderColor : AppColors.darkNavyFooter,
+                  width: 1,
+                ),
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 36,
+                  height: 36,
+                  padding: const EdgeInsets.all(4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Image.asset(
+                    AppConstants.logoUaaLightAsset,
+                    fit: BoxFit.contain,
+                    errorBuilder:
+                        (
+                          BuildContext context,
+                          Object error,
+                          StackTrace? stackTrace,
+                        ) => const Icon(
+                          Icons.school_outlined,
+                          size: 18,
+                          color: AppColors.primaryNavy,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'LumenUAA',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'AULA VIRTUAL',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.footerAccentBlue,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: <Widget>[
+                buildNavItem(
+                  section: DashboardSection.inicio,
+                  icon: Icons.dashboard_outlined,
+                  activeIcon: Icons.dashboard,
+                  label: 'Inicio',
+                  itemKey: const Key('nav-inicio'),
+                ),
+                buildNavItem(
+                  section: DashboardSection.cursos,
+                  icon: Icons.menu_book_outlined,
+                  activeIcon: Icons.menu_book,
+                  label: 'Cursos',
+                  itemKey: const Key('nav-cursos'),
+                ),
+                buildNavItem(
+                  section: DashboardSection.perfil,
+                  icon: Icons.person_outline,
+                  activeIcon: Icons.person,
+                  label: 'Perfil',
+                  itemKey: const Key('nav-perfil'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Divider(height: 1, color: borderColor),
+                ),
+                Material(
+                  color: _calendarioExpandido
+                      ? (isDark
+                            ? AppColors.darkSurfaceMuted
+                            : AppColors.topStripBackground)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                  child: InkWell(
+                    key: const Key('sidebar-calendar-toggle'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () {
+                      setState(() {
+                        _calendarioExpandido = !_calendarioExpandido;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: _calendarioExpandido
+                              ? borderColor
+                              : Colors.transparent,
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.calendar_month_outlined,
+                            size: 20,
+                            color: _calendarioExpandido
+                                ? AppColors.accentCrimson
+                                : textSecondary,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Calendario',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: textPrimary,
+                                fontWeight: _calendarioExpandido
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            _calendarioExpandido
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                            size: 18,
+                            color: textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeInOut,
+                  alignment: Alignment.topCenter,
+                  child: _calendarioExpandido
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            key: const Key('sidebar-calendar-panel'),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkBackground
+                                  : AppColors.lightBackground,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: borderColor, width: 1),
+                            ),
+                            padding: const EdgeInsets.all(6),
+                            child: _buildCalendarioContenido(
+                              context,
+                              compacto: true,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Rail lateral compacto para tablet (700-1023 px)
+  Widget _buildTabletRail(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color indicatorColor =
+        (isDark ? AppColors.secondaryBlue : AppColors.primaryNavy).withValues(
+          alpha: isDark ? 0.25 : 0.12,
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        border: Border(right: BorderSide(color: borderColor, width: 1)),
+      ),
+      child: NavigationRail(
+        key: const Key('dashboard-navigation-rail'),
+        selectedIndex: _seccionActiva.index,
+        onDestinationSelected: (int index) =>
+            _seleccionarSeccion(DashboardSection.values[index]),
+        backgroundColor: surfaceColor,
+        indicatorColor: indicatorColor,
+        labelType: NavigationRailLabelType.all,
+        minWidth: 74,
+        leading: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Container(
+            width: 36,
+            height: 36,
+            padding: const EdgeInsets.all(4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: borderColor, width: 1),
+            ),
+            child: Image.asset(
+              AppConstants.logoUaaLightAsset,
+              fit: BoxFit.contain,
+              errorBuilder:
+                  (
+                    BuildContext context,
+                    Object error,
+                    StackTrace? stackTrace,
+                  ) => const Icon(
+                    Icons.school_outlined,
+                    size: 18,
+                    color: AppColors.primaryNavy,
+                  ),
+            ),
+          ),
+        ),
+        destinations: const <NavigationRailDestination>[
+          NavigationRailDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: Text('Inicio'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
+            label: Text('Cursos'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: Text('Perfil'),
+          ),
+        ],
+        trailing: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: IconButton(
+            key: const Key('sidebar-calendar-toggle'),
+            onPressed: _abrirCalendarioModal,
+            tooltip: 'Calendario escolar',
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Abre el calendario escolar en hoja modal para tablet y movil
+  Future<void> _abrirCalendarioModal() async {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: surfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setModalState) {
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 20,
+                          color: AppColors.accentCrimson,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'CALENDARIO ESCOLAR${_periodoActual.isNotEmpty ? ' $_periodoActual' : ''}',
+                            style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Icons.close, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _buildCalendarioContenido(
+                      ctx,
+                      compacto: false,
+                      onChanged: () => setModalState(() {}),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Construye el contenido del calendario mensual y fechas clave para sidebar o modal
+  Widget _buildCalendarioContenido(
+    BuildContext context, {
+    required bool compacto,
+    VoidCallback? onChanged,
+  }) {
+    const List<String> meses = <String>[
+      'Enero',
+      'Febrero',
+      'Marzo',
+      'Abril',
+      'Mayo',
+      'Junio',
+      'Julio',
+      'Agosto',
+      'Septiembre',
+      'Octubre',
+      'Noviembre',
+      'Diciembre',
+    ];
+    const List<String> mesesCortos = <String>[
+      'ENE',
+      'FEB',
+      'MAR',
+      'ABR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AGO',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DIC',
+    ];
+    const List<String> diasSemana = <String>['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color mutedSurface = isDark
+        ? AppColors.darkSurfaceMuted
+        : AppColors.lightSurfaceMuted;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+
+    final int anio = _mesCalendario.year;
+    final int mes = _mesCalendario.month;
+    final int diasEnMes = DateTime(anio, mes + 1, 0).day;
+    final int offsetInicio = DateTime(anio, mes, 1).weekday - 1;
+    final DateTime hoy = DateTime.now();
+
+    final Set<int> diasConEvento = <int>{};
+    for (final EventoCalendarioApiModel ev in _eventosCalendario) {
+      if (ev.fecha != null && ev.fecha!.year == anio && ev.fecha!.month == mes) {
+        diasConEvento.add(ev.fecha!.day);
+      }
+    }
+
+    final double alturaCelda = compacto ? 28 : 32;
+    final int totalCeldas = ((offsetInicio + diasEnMes + 6) ~/ 7) * 7;
+    final List<Widget> filasSemana = <Widget>[];
+    for (int fila = 0; fila < totalCeldas; fila += 7) {
+      final List<Widget> celdas = <Widget>[];
+      for (int col = 0; col < 7; col++) {
+        final int diaNum = fila + col - offsetInicio + 1;
+        if (diaNum < 1 || diaNum > diasEnMes) {
+          celdas.add(Expanded(child: SizedBox(height: alturaCelda)));
+        } else {
+          final bool esHoy =
+              hoy.year == anio && hoy.month == mes && hoy.day == diaNum;
+          final bool tieneEvento = diasConEvento.contains(diaNum);
+          final Color? fondoCelda = esHoy
+              ? AppColors.primaryNavy
+              : (tieneEvento
+                    ? AppColors.accentCrimson.withValues(
+                        alpha: isDark ? 0.30 : 0.14,
+                      )
+                    : null);
+          final Color textoCelda = esHoy
+              ? Colors.white
+              : (tieneEvento
+                    ? (isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.accentCrimson)
+                    : textPrimary);
+
+          celdas.add(
+            Expanded(
+              child: Container(
+                height: alturaCelda,
+                margin: EdgeInsets.all(compacto ? 1 : 2),
+                decoration: BoxDecoration(
+                  color: fondoCelda,
+                  borderRadius: BorderRadius.circular(compacto ? 4 : 6),
+                  border: tieneEvento && !esHoy
+                      ? Border.all(
+                          color: AppColors.accentCrimson.withValues(alpha: 0.5),
+                          width: 1,
+                        )
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '$diaNum',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: textoCelda,
+                          fontSize: compacto ? 10 : 11,
+                          letterSpacing: 0,
+                          height: 1.0,
+                          fontWeight: (esHoy || tieneEvento)
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      if (tieneEvento)
+                        Container(
+                          width: compacto ? 3 : 4,
+                          height: compacto ? 3 : 4,
+                          margin: const EdgeInsets.only(top: 2),
+                          decoration: BoxDecoration(
+                            color: esHoy
+                                ? Colors.white
+                                : AppColors.accentCrimson,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+      filasSemana.add(Row(children: celdas));
+    }
+
+    final Widget calendarioMes = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            IconButton(
+              key: const Key('calendar-prev-month'),
+              onPressed: () {
+                setState(() {
+                  _mesCalendario = DateTime(anio, mes - 1);
+                });
+                onChanged?.call();
+              },
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(
+                width: compacto ? 28 : 36,
+                height: compacto ? 28 : 36,
+              ),
+              tooltip: 'Mes anterior',
+              icon: Icon(
+                Icons.chevron_left,
+                size: compacto ? 18 : 20,
+                color: textPrimary,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                compacto ? '${mesesCortos[mes - 1]} $anio' : '${meses[mes - 1]} $anio',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: (compacto
+                        ? theme.textTheme.labelMedium
+                        : theme.textTheme.titleSmall)
+                    ?.copyWith(
+                      color: textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            IconButton(
+              key: const Key('calendar-next-month'),
+              onPressed: () {
+                setState(() {
+                  _mesCalendario = DateTime(anio, mes + 1);
+                });
+                onChanged?.call();
+              },
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(
+                width: compacto ? 28 : 36,
+                height: compacto ? 28 : 36,
+              ),
+              tooltip: 'Mes siguiente',
+              icon: Icon(
+                Icons.chevron_right,
+                size: compacto ? 18 : 20,
+                color: textPrimary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: diasSemana
+              .map(
+                (String dia) => Expanded(
+                  child: Text(
+                    dia,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: compacto ? 10 : 11,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 4),
+        ...filasSemana,
+      ],
+    );
+
+    final Widget listaFechas = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          'Fechas del ciclo',
+          style: (compacto
+                  ? theme.textTheme.labelMedium
+                  : theme.textTheme.labelLarge)
+              ?.copyWith(color: textPrimary, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        if (_eventosCalendario.isEmpty)
+          Text(
+            'Sin fechas registradas.',
+            style: theme.textTheme.bodySmall?.copyWith(color: textSecondary),
+          )
+        else
+          Column(
+            children: _eventosCalendario.map((EventoCalendarioApiModel ev) {
+              final DateTime? fecha = ev.fecha;
+              final String diaEtiqueta = fecha != null
+                  ? fecha.day.toString().padLeft(2, '0')
+                  : '--';
+              final String mesEtiqueta = fecha != null
+                  ? mesesCortos[fecha.month - 1]
+                  : '';
+              final bool esEntrega =
+                  ev.evento.toLowerCase().contains('entrega') ||
+                  ev.evento.toLowerCase().contains('fin');
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Material(
+                  color: mutedSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    side: BorderSide(color: borderColor, width: 1),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: fecha == null
+                        ? null
+                        : () {
+                            setState(() {
+                              _mesCalendario = DateTime(
+                                fecha.year,
+                                fecha.month,
+                              );
+                            });
+                            onChanged?.call();
+                          },
+                    child: Padding(
+                      padding: EdgeInsets.all(compacto ? 7 : 10),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: compacto ? 36 : 46,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface
+                                  : AppColors.lightSurface,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: borderColor, width: 1),
+                            ),
+                            child: Column(
+                              children: <Widget>[
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  color: esEntrega
+                                      ? AppColors.accentCrimson
+                                      : AppColors.primaryNavy,
+                                  child: Text(
+                                    mesEtiqueta.isNotEmpty
+                                        ? mesEtiqueta
+                                        : 'UAA',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 3,
+                                  ),
+                                  child: Text(
+                                    diaEtiqueta,
+                                    style: TextStyle(
+                                      color: textPrimary,
+                                      fontSize: compacto ? 11 : 13,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  ev.evento,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: textPrimary,
+                                    fontSize: compacto ? 11 : 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (!compacto && ev.fechaRaw.isNotEmpty)
+                                  Text(
+                                    ev.fechaRaw,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        calendarioMes,
+        SizedBox(height: compacto ? 10 : 14),
+        Divider(height: 1, color: borderColor),
+        SizedBox(height: compacto ? 10 : 12),
+        listaFechas,
+      ],
+    );
+  }
+
+  // Construye la tarjeta de aviso o comunicado con categoria clara para el alumno
+  Widget _buildAvisoCard(BuildContext context, AvisoApiModel aviso) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+
+    final String textoBusq = '${aviso.titulo} ${aviso.resumen}'.toLowerCase();
+    final bool esEntrega =
+        textoBusq.contains('entrega') || textoBusq.contains('cierre');
+    final Color badgeColor = esEntrega
+        ? AppColors.accentCrimson
+        : AppColors.secondaryBlue;
+    final String etiquetaTipo = esEntrega
+        ? 'ENTREGAS Y FECHAS'
+        : 'AVISO GENERAL';
+
+    return Card(
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(width: 4, color: badgeColor),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeColor,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            etiquetaTipo,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          aviso.campusEtiqueta,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (aviso.fechaPublicacion.isNotEmpty)
+                          Text(
+                            aviso.fechaPublicacion,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      aviso.titulo,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      aviso.resumen,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: textSecondary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Encabezado de seccion con barra guinda caracteristica de la Landing Page UAA
+  Widget _buildSectionHeading(BuildContext context, String titulo) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          titulo.toUpperCase(),
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: isDark ? AppColors.darkTextPrimary : AppColors.primaryNavy,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Container(width: 40, height: 3, color: AppColors.accentCrimson),
+      ],
+    );
+  }
+
+  // Vista 1: Inicio de Aula Virtual con identidad visual UAA, avisos arriba, cursos y calendario
+  Widget _buildInicioSection(
+    BuildContext context, {
+    required double contentWidth,
+    required double horizontalPadding,
+  }) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+
+    final DashboardResumenDatos resumen = CursoHelpers.calcularResumenDashboard(
+      materias: _materias,
+      inscripciones: _inscripciones,
+      sesion: widget.sesion,
+      desdeCache: _desdeCache,
+      sinConexion: _sinConexion,
+    );
+
+    final int summaryColumns = contentWidth >= 1024
+        ? 4
+        : (contentWidth >= 600 ? 2 : 1);
+    final int cursosEnInicioColumns = contentWidth >= 1024
+        ? 3
+        : (contentWidth >= 700 ? 2 : 1);
+
+    final Widget columnaPrincipal = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (_avisos.isNotEmpty) ...<Widget>[
+          _buildSectionHeading(context, 'Avisos y comunicados'),
+          const SizedBox(height: 12),
+          _buildResponsiveRows(
+            columns: cursosEnInicioColumns,
+            items: _avisos
+                .take(3)
+                .map((AvisoApiModel aviso) => _buildAvisoCard(context, aviso))
+                .toList(),
+          ),
+          const SizedBox(height: 24),
+        ],
+        _buildSectionHeading(context, 'Mis cursos'),
+        const SizedBox(height: 12),
+        if (_materias.isEmpty && _inscripciones.isEmpty)
+          EmptyStateCard(
+            key: const Key('inicio-empty-state'),
+            icon: Icons.menu_book_outlined,
+            titulo: _errorMaterias != null
+                ? 'Sin datos sincronizados'
+                : 'Aun no hay materias ni inscripciones',
+            descripcion:
+                _errorMaterias ??
+                'Cuando existan materias o inscripciones registradas para tu campus, apareceran aqui.',
+            etiquetaAccion: 'Reintentar',
+            accionKey: const Key('inicio-retry-button'),
+            onAccion: _cargarDatos,
+          )
+        else if (_materias.isNotEmpty) ...<Widget>[
+          _buildResponsiveRows(
+            columns: cursosEnInicioColumns,
+            items: _materias
+                .map(
+                  (MateriaApiModel materia) => CourseCard(
+                    materia: materia,
+                    onTap: () => _abrirDetalleMateria(materia),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 42,
+            child: FilledButton(
+              key: const Key('inicio-ver-cursos-button'),
+              onPressed: () => _seleccionarSeccion(DashboardSection.cursos),
+              style: FilledButton.styleFrom(
+                elevation: 0,
+                backgroundColor: AppColors.accentCrimson,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              child: const Text(
+                'EXPLORAR CATALOGO Y FILTROS DE CURSOS',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final String imagenHeroCampus = widget.sesion.idCampus == 2
+        ? AppConstants.campusHeroImages[1]
+        : AppConstants.campusHeroImages[0];
+
+    return RefreshIndicator(
+      onRefresh: _cargarDatos,
+      child: SingleChildScrollView(
+        key: const Key('inicio-scroll-view'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: 20,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  width: double.infinity,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: borderColor, width: 1),
+                  ),
+                  child: Stack(
+                    children: <Widget>[
+                      Positioned.fill(
+                        child: Image.asset(
+                          imagenHeroCampus,
+                          fit: BoxFit.cover,
+                          errorBuilder:
+                              (
+                                BuildContext context,
+                                Object error,
+                                StackTrace? stackTrace,
+                              ) => Container(color: AppColors.primaryNavy),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Container(
+                          color: AppColors.primaryNavy.withValues(alpha: 0.80),
+                        ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 22,
+                          ),
+                          child: Wrap(
+                          spacing: 14,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 760),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: <Widget>[
+                                      if (_periodoActual.isNotEmpty)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.accentCrimson,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'CICLO $_periodoActual',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                          ),
+                                        ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.secondaryBlue,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          widget.sesion.campusEtiqueta
+                                              .toUpperCase(),
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'Bienvenido, ${widget.sesion.rolEtiqueta}',
+                                    key: const Key('dashboard-welcome-title'),
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${widget.sesion.correoInstitucional} · Aula Virtual Universidad Autonoma de Aguascalientes',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_desdeCache)
+                              Container(
+                                key: const Key('dashboard-cache-chip'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentCrimson,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Datos en cache',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+                const SizedBox(height: 16),
+                if (_cargandoInicial)
+                  const SectionLoadingPlaceholder(itemCount: 4)
+                else ...<Widget>[
+                  _buildResponsiveRows(
+                    columns: summaryColumns,
+                    items: <Widget>[
+                      DashboardSummaryCard(
+                        icon: Icons.menu_book_outlined,
+                        etiqueta: 'Materias disponibles',
+                        valor: '${resumen.totalMateriasCampus}',
+                        subtitulo: widget.sesion.campusEtiqueta,
+                        acento: isDark
+                            ? AppColors.footerAccentBlue
+                            : AppColors.primaryNavy,
+                        valorKey: const Key('summary-materias-value'),
+                      ),
+                      DashboardSummaryCard(
+                        icon: Icons.how_to_reg_outlined,
+                        etiqueta: 'Inscripciones activas',
+                        valor: '${resumen.totalInscripcionesActivas}',
+                        subtitulo: 'Materias registradas',
+                        acento: AppColors.accentCrimson,
+                        valorKey: const Key('summary-inscripciones-value'),
+                      ),
+                      DashboardSummaryCard(
+                        icon: Icons.location_city_outlined,
+                        etiqueta: 'Sede universitaria',
+                        valor: resumen.campusYShard,
+                        subtitulo: 'Tu campus asignado',
+                        acento: AppColors.secondaryBlue,
+                        valorKey: const Key('summary-campus-value'),
+                      ),
+                      DashboardSummaryCard(
+                        icon: Icons.school_outlined,
+                        etiqueta: 'Creditos ofertados',
+                        valor:
+                            '${_materias.fold<int>(0, (int sum, MateriaApiModel m) => sum + m.creditos)}',
+                        subtitulo: _periodoActual.isNotEmpty
+                            ? 'Ciclo $_periodoActual'
+                            : 'Total del catalogo',
+                        acento: AppColors.statusActive,
+                        valorKey: const Key('summary-creditos-value'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  columnaPrincipal,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Vista 2: Catalogo de cursos con busqueda local, filtros simples y pull-to-refresh
+  Widget _buildCursosSection(
+    BuildContext context, {
+    required double contentWidth,
+    required double horizontalPadding,
+  }) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+
+    final List<MateriaApiModel> filtradas = CursoHelpers.filtrarMaterias(
+      materias: _materias,
+      consulta: _consultaBusqueda,
+      filtro: _filtroCursos,
+      idCampusUsuario: widget.sesion.idCampus,
+    );
+
+    final int gridColumns = contentWidth >= 1024
+        ? 3
+        : (contentWidth >= 700 ? 2 : 1);
+
+    Widget buildFilterChip({
+      required FiltroCursos valor,
+      required String etiqueta,
+      required Key chipKey,
+    }) {
+      final bool selected = _filtroCursos == valor;
+      final Color selectedBg = isDark
+          ? AppColors.secondaryBlue
+          : AppColors.primaryNavy;
+      return ChoiceChip(
+        key: chipKey,
+        label: Text(etiqueta),
+        selected: selected,
+        showCheckmark: false,
+        elevation: 0,
+        pressElevation: 0,
+        backgroundColor: surfaceColor,
+        selectedColor: selectedBg,
+        side: BorderSide(
+          color: selected ? selectedBg : borderColor,
+          width: 1,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        labelStyle: theme.textTheme.labelMedium?.copyWith(
+          color: selected ? Colors.white : textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        onSelected: (_) {
+          setState(() {
+            _filtroCursos = valor;
+          });
+        },
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _cargarDatos,
+      child: SingleChildScrollView(
+        key: const Key('cursos-scroll-view'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: 20,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: TextField(
+                        key: const Key('courses-search-field'),
+                        controller: _busquedaController,
+                        onChanged: (String value) {
+                          setState(() {
+                            _consultaBusqueda = value;
+                          });
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Buscar por clave o nombre de materia',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          suffixIcon: _consultaBusqueda.isNotEmpty
+                              ? IconButton(
+                                  key: const Key('courses-search-clear'),
+                                  tooltip: 'Limpiar busqueda',
+                                  onPressed: () {
+                                    _busquedaController.clear();
+                                    setState(() {
+                                      _consultaBusqueda = '';
+                                    });
+                                  },
+                                  icon: const Icon(Icons.close, size: 18),
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: surfaceColor,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            borderSide: BorderSide(
+                              color: borderColor,
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            borderSide: BorderSide(
+                              color: theme.colorScheme.primary,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_materiasDesdeCache)
+                      Container(
+                        key: const Key('courses-cache-chip'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.statusWarning.withValues(
+                            alpha: 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: AppColors.statusWarning,
+                            width: 1,
+                          ),
+                        ),
+                        child: const Text(
+                          'Datos en cache',
+                          style: TextStyle(
+                            color: AppColors.statusWarning,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    buildFilterChip(
+                      valor: FiltroCursos.todas,
+                      etiqueta: 'Todas',
+                      chipKey: const Key('filter-todas'),
+                    ),
+                    buildFilterChip(
+                      valor: FiltroCursos.conCupo,
+                      etiqueta: 'Con cupo',
+                      chipKey: const Key('filter-con-cupo'),
+                    ),
+                    buildFilterChip(
+                      valor: FiltroCursos.miCampus,
+                      etiqueta: 'Mi campus',
+                      chipKey: const Key('filter-mi-campus'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_cargandoInicial)
+                  const SectionLoadingPlaceholder(itemCount: 6)
+                else if (_materias.isEmpty)
+                  EmptyStateCard(
+                    key: const Key('courses-empty-state'),
+                    icon: Icons.school_outlined,
+                    titulo: _errorMaterias != null
+                        ? 'No fue posible cargar las materias'
+                        : 'Sin materias disponibles',
+                    descripcion:
+                        _errorMaterias ??
+                        'No se encontraron asignaturas registradas para ${widget.sesion.campusEtiqueta}.',
+                    etiquetaAccion: 'Reintentar',
+                    accionKey: const Key('courses-retry-button'),
+                    onAccion: _cargarDatos,
+                  )
+                else if (filtradas.isEmpty)
+                  EmptyStateCard(
+                    key: const Key('courses-empty-filter-state'),
+                    icon: Icons.filter_alt_off_outlined,
+                    titulo: 'Sin coincidencias para tu busqueda',
+                    descripcion:
+                        'Ninguna materia cumple con los criterios seleccionados. Limpia los filtros para ver todo el catalogo.',
+                    etiquetaAccion: 'Limpiar filtros',
+                    accionKey: const Key('courses-clear-filters-button'),
+                    onAccion: _limpiarFiltrosCursos,
+                  )
+                else ...<Widget>[
+                  Text(
+                    'Mostrando ${filtradas.length} de ${_materias.length} materias',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildResponsiveRows(
+                    columns: gridColumns,
+                    items: filtradas
+                        .map(
+                          (MateriaApiModel materia) => CourseCard(
+                            materia: materia,
+                            onTap: () => _abrirDetalleMateria(materia),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Vista 3: Perfil con datos de cuenta, unico toggle de tema y unico cierre de sesion
+  Widget _buildPerfilSection(
+    BuildContext context, {
+    required double contentWidth,
+    required double horizontalPadding,
+  }) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final Color textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+    final bool stackedRows = contentWidth < 460;
+
+    final String shardTexto = widget.sesion.idCampus == 1
+        ? 'Shard 1 (Campus Central)'
+        : (widget.sesion.idCampus == 2
+              ? 'Shard 2 (Campus Sur)'
+              : 'Sin shard asignado');
+
+    Widget buildProfileRow(String etiqueta, String valor) {
+      if (stackedRows) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                etiqueta,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                valor,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: 140,
+              child: Text(
+                etiqueta,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                valor,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      key: const Key('perfil-scroll-view'),
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontalPadding,
+        vertical: 20,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+              side: BorderSide(color: borderColor, width: 1),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryNavy,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          _inicialUsuario(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              widget.sesion.rolEtiqueta,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: textPrimary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.sesion.correoInstitucional,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: borderColor),
+                  const SizedBox(height: 8),
+                  buildProfileRow('Correo', widget.sesion.correoInstitucional),
+                  buildProfileRow(
+                    'Rol',
+                    '${widget.sesion.rolEtiqueta} (${widget.sesion.rolBackend})',
+                  ),
+                  buildProfileRow('Campus', widget.sesion.campusEtiqueta),
+                  buildProfileRow('Shard', shardTexto),
+                  buildProfileRow(
+                    'Vigencia de sesion',
+                    _formatearExpiracion(widget.sesion.expiraEn),
+                  ),
+                  const SizedBox(height: 8),
+                  Divider(height: 1, color: borderColor),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 44,
+                    child: FilledButton.icon(
+                      key: const Key('profile-logout-button'),
+                      onPressed: _confirmarCerrarSesion,
+                      icon: const Icon(Icons.logout_outlined, size: 18),
+                      label: const Text(
+                        'Cerrar sesion',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: FilledButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: AppColors.statusError,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
+    final Color borderColor = isDark
+        ? AppColors.darkBorder
+        : AppColors.lightBorder;
+    final Color indicatorColor =
+        (isDark ? AppColors.secondaryBlue : AppColors.primaryNavy).withValues(
+          alpha: isDark ? 0.25 : 0.12,
+        );
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double totalWidth = constraints.maxWidth;
+        final bool isMobile = totalWidth < 700;
+        final bool isTablet = totalWidth >= 700 && totalWidth < 1024;
+        final bool isLargeDesktop = totalWidth >= 1600;
+        final double sidebarWidth = isLargeDesktop ? 248 : 240;
+        final double contentAreaWidth = isMobile
+            ? totalWidth
+            : (isTablet ? totalWidth - 75 : totalWidth - sidebarWidth);
+        final double horizontalPadding = isMobile
+            ? 16
+            : (isTablet ? 24 : (isLargeDesktop ? 32 : 28));
+
+        final Widget mainContent = Column(
+          children: <Widget>[
+            _buildTopHeader(context, contentAreaWidth),
+            Expanded(
+              child: IndexedStack(
+                index: _seccionActiva.index,
+                children: <Widget>[
+                  _buildInicioSection(
+                    context,
+                    contentWidth: contentAreaWidth,
+                    horizontalPadding: horizontalPadding,
+                  ),
+                  _buildCursosSection(
+                    context,
+                    contentWidth: contentAreaWidth,
+                    horizontalPadding: horizontalPadding,
+                  ),
+                  _buildPerfilSection(
+                    context,
+                    contentWidth: contentAreaWidth,
+                    horizontalPadding: horizontalPadding,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        return Scaffold(
+          backgroundColor: theme.scaffoldBackgroundColor,
+          body: SafeArea(
+            child: isMobile
+                ? mainContent
+                : Row(
+                    children: <Widget>[
+                      if (isTablet)
+                        _buildTabletRail(context)
+                      else
+                        _buildDesktopSidebar(context, sidebarWidth),
+                      Expanded(child: mainContent),
+                    ],
+                  ),
+          ),
+          bottomNavigationBar: isMobile
+              ? Container(
+                  decoration: BoxDecoration(
+                    color: surfaceColor,
+                    border: Border(
+                      top: BorderSide(color: borderColor, width: 1),
+                    ),
+                  ),
+                  child: NavigationBar(
+                    key: const Key('dashboard-bottom-nav'),
+                    selectedIndex: _seccionActiva.index,
+                    onDestinationSelected: (int index) =>
+                        _seleccionarSeccion(DashboardSection.values[index]),
+                    backgroundColor: surfaceColor,
+                    indicatorColor: indicatorColor,
+                    elevation: 0,
+                    destinations: const <NavigationDestination>[
+                      NavigationDestination(
+                        icon: Icon(Icons.dashboard_outlined),
+                        selectedIcon: Icon(Icons.dashboard),
+                        label: 'Inicio',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.menu_book_outlined),
+                        selectedIcon: Icon(Icons.menu_book),
+                        label: 'Cursos',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.person_outline),
+                        selectedIcon: Icon(Icons.person),
+                        label: 'Perfil',
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        );
+      },
+    );
+  }
+}
