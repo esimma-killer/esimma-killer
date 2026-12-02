@@ -1,0 +1,60 @@
+name: Fragmentacion sensible Issue #23
+
+on:
+  push:
+    branches:
+      - "database/issue-23-profesores-sensibles"
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  profesores-sensibles-tests:
+    name: "PostgreSQL PII y fragmentacion vertical"
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: esimma
+          POSTGRES_PASSWORD: esimma
+          POSTGRES_DB: esimma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U esimma -d esimma"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar cliente PostgreSQL
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Crear base y tabla publica de profesores
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/01_profesores_base.sql
+
+      - name: Crear fragmentacion sensible y restricciones
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/04_fragmentacion_sensible.sql
+
+      - name: Ejecutar pruebas de cifrado y permisos PII
+        env:
+          PGPASSWORD: esimma
+        run: |
+          psql -h localhost -U esimma -d esimma -v ON_ERROR_STOP=1 \
+            -f backend/database/postgresql/05_pruebas_sensibles.sql
