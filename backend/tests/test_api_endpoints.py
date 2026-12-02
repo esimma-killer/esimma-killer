@@ -40,6 +40,7 @@ from src.domain.exceptions import (
     RecursoNoEncontradoError,
 )
 from src.main import app, create_app
+from src.security.models import AuthUser
 from starlette.requests import Request
 
 
@@ -63,6 +64,16 @@ def test_configuracion_y_resolucion_de_shards() -> None:
 
     with pytest.raises(ValueError, match="Shard Key"):
         settings.obtener_info_shard(99)
+
+
+def test_cors_por_defecto_no_permite_comodines() -> None:
+    """Verifica que CORS use origenes locales concretos y no acepte '*'."""
+    settings = get_settings()
+
+    assert "*" not in settings.cors_origins
+    assert "http://localhost:8080" in settings.cors_origins
+    assert "http://localhost:8090" in settings.cors_origins
+    assert "http://127.0.0.1:8090" in settings.cors_origins
 
 
 def test_creacion_app_fastapi_y_contrato_openapi() -> None:
@@ -179,7 +190,15 @@ def test_router_academico_flujo_completo() -> None:
         service=svc,
     )
     assert entrega["es_entrega_a_tiempo"] is True
-    assert len(consultar_auditoria_academica(service=svc)) >= 2
+    coordinador_prueba = AuthUser(
+        id_usuario="3001",
+        correo_institucional="coordinador@edu.uaa.mx",
+        password_hash="hash_sintetico",
+        rol="coordinador",
+        activo=True,
+        id_campus=None,
+    )
+    assert len(consultar_auditoria_academica(service=svc, _usuario=coordinador_prueba)) >= 2
 
 
 def test_router_pagos_flujo_completo() -> None:

@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
+import '../../data/repositories/api_portal_repository.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/mock_auth_repository.dart';
 import '../../domain/entities/usuario_sesion.dart';
+import '../../domain/exceptions/api_exception.dart';
 import '../../domain/exceptions/auth_exception.dart';
 
 // Pantalla de inicio de sesion unificado con paso de demostracion Microsoft Authenticator
@@ -92,10 +97,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (clave.length < 8 || clave.length > 128) {
+    if (clave.length < 8 || utf8.encode(clave).length > 72) {
       setState(() {
         _correoError = '';
-        _error = 'La contrasena debe tener entre 8 y 128 caracteres.';
+        _error = 'La contrasena debe tener entre 8 y 72 caracteres.';
       });
       return;
     }
@@ -281,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
             autocorrect: false,
             enableSuggestions: false,
             spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
-            maxLength: 128,
+            maxLength: 72,
             textInputAction: TextInputAction.done,
             autofillHints: const <String>[AutofillHints.password],
             onChanged: (_) {
@@ -293,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
             },
             onSubmitted: (_) => _iniciarSesion(),
             decoration: InputDecoration(
-              labelText: 'Contrasena',
+              labelText: 'Contraseña',
               counterText: '',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
@@ -306,8 +311,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         });
                       },
                 tooltip: _claveVisible
-                    ? 'Ocultar contrasena'
-                    : 'Mostrar contrasena',
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña',
                 icon: Icon(
                   _claveVisible
                       ? Icons.visibility_off_outlined
@@ -631,10 +636,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-// Pantalla destino temporal por rol autenticado mientras se implementa el Dashboard (#28)
-class SesionActivaDestinoScreen extends StatelessWidget {
+// Pantalla destino temporal por rol autenticado conectada al cliente HTTP y cache offline
+class SesionActivaDestinoScreen extends StatefulWidget {
   final UsuarioSesion sesion;
   final String? moduloSolicitado;
+  final ApiPortalRepository? apiPortalRepository;
   final bool isDarkMode;
   final VoidCallback onToggleTheme;
   final VoidCallback onCerrarSesion;
@@ -644,29 +650,91 @@ class SesionActivaDestinoScreen extends StatelessWidget {
     super.key,
     required this.sesion,
     this.moduloSolicitado,
+    this.apiPortalRepository,
     required this.isDarkMode,
     required this.onToggleTheme,
     required this.onCerrarSesion,
     required this.onAbrirPortalPublico,
   });
 
+  @override
+  State<SesionActivaDestinoScreen> createState() =>
+      _SesionActivaDestinoScreenState();
+}
+
+class _SesionActivaDestinoScreenState extends State<SesionActivaDestinoScreen> {
+  bool _sincronizando = false;
+  bool _desdeCache = false;
+  List<MateriaApiModel> _materias = <MateriaApiModel>[];
+  String? _errorRed;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.apiPortalRepository != null) {
+      _cargarDatosDesdeApi();
+    }
+  }
+
+  // Consulta materias del campus desde la API REST con respaldo automatico en cache offline
+  Future<void> _cargarDatosDesdeApi() async {
+    final ApiPortalRepository? repo = widget.apiPortalRepository;
+    if (repo == null || _sincronizando) {
+      return;
+    }
+
+    setState(() {
+      _sincronizando = true;
+      _errorRed = null;
+    });
+
+    try {
+      final RespuestaApi<List<MateriaApiModel>> respuesta = await repo
+          .listarMaterias(idCampus: widget.sesion.idCampus);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _sincronizando = false;
+        _materias = respuesta.datos;
+        _desdeCache = respuesta.desdeCache;
+      });
+    } on ApiException catch (excepcion) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _sincronizando = false;
+        _errorRed = excepcion.requiereAvisoGlobal ? null : excepcion.message;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _sincronizando = false;
+        _errorRed = 'No se pudieron sincronizar los datos del portal.';
+      });
+    }
+  }
+
   // Devuelve titulo y resumen especificos segun el rol del usuario
   (String, String) _contenidoPorRol() {
-    switch (sesion.rolBackend) {
+    switch (widget.sesion.rolBackend) {
       case 'estudiante':
         return (
           'Panel del Alumno',
-          'Acceso autenticado listo para cursos, entregas de tareas y calificaciones del estudiante (Issue #28).',
+          'Acceso autenticado conectado a la API REST para cursos, entregas y calificaciones (Issue #28).',
         );
       case 'profesor':
         return (
           'Panel del Docente',
-          'Acceso autenticado listo para gestion de grupos, publicacion de tareas y evaluacion docente (Issue #28).',
+          'Acceso autenticado conectado a la API REST para grupos, tareas y evaluacion docente (Issue #28).',
         );
       case 'coordinador':
         return (
           'Panel Administrativo',
-          'Acceso autenticado listo para supervision institucional multicampus y reportes academicos (Issue #28).',
+          'Acceso autenticado conectado a la API REST para supervision multicampus y reportes (Issue #28).',
         );
       default:
         return (
@@ -743,12 +811,16 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.statusActive,
+                                    color: _desdeCache
+                                        ? AppColors.statusWarning
+                                        : AppColors.statusActive,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: const Text(
-                                    'Sesion activa',
-                                    style: TextStyle(
+                                  child: Text(
+                                    _desdeCache
+                                        ? 'Cache fuera de linea'
+                                        : 'Sesion activa',
+                                    style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -756,14 +828,31 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const Spacer(),
+                                if (widget.apiPortalRepository != null)
+                                  IconButton(
+                                    key: const Key('session-sync-button'),
+                                    onPressed: _sincronizando
+                                        ? null
+                                        : _cargarDatosDesdeApi,
+                                    tooltip: 'Sincronizar con API',
+                                    icon: _sincronizando
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(Icons.sync_outlined),
+                                  ),
                                 IconButton(
                                   key: const Key('session-theme-toggle'),
-                                  onPressed: onToggleTheme,
-                                  tooltip: isDarkMode
+                                  onPressed: widget.onToggleTheme,
+                                  tooltip: widget.isDarkMode
                                       ? 'Cambiar a modo claro'
                                       : 'Cambiar a modo oscuro',
                                   icon: Icon(
-                                    isDarkMode
+                                    widget.isDarkMode
                                         ? Icons.light_mode_outlined
                                         : Icons.dark_mode_outlined,
                                   ),
@@ -772,9 +861,9 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              moduloSolicitado != null &&
-                                      moduloSolicitado!.isNotEmpty
-                                  ? '$tituloPanel · $moduloSolicitado'
+                              widget.moduloSolicitado != null &&
+                                      widget.moduloSolicitado!.isNotEmpty
+                                  ? '$tituloPanel · ${widget.moduloSolicitado}'
                                   : tituloPanel,
                               key: const Key('session-role-panel-title'),
                               style: theme.textTheme.headlineSmall?.copyWith(
@@ -784,7 +873,7 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Sesion iniciada como ${sesion.rolEtiqueta} | ${sesion.campusConShard}',
+                              'Sesion iniciada como ${widget.sesion.rolEtiqueta} | ${widget.sesion.campusConShard}',
                               key: const Key('session-summary-text'),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: theme.colorScheme.primary,
@@ -810,7 +899,7 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text(
-                                    'Correo: ${sesion.correoInstitucional}',
+                                    'Correo: ${widget.sesion.correoInstitucional}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: textPrimary,
                                       fontWeight: FontWeight.w600,
@@ -818,25 +907,49 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Rol deducido: ${sesion.rolEtiqueta} (${sesion.rolBackend})',
+                                    'Rol deducido: ${widget.sesion.rolEtiqueta} (${widget.sesion.rolBackend})',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: textSecondary,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Campus: ${sesion.campusEtiqueta}',
+                                    'Campus: ${widget.sesion.campusEtiqueta}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: textSecondary,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Vigencia de sesion hasta: ${_formatearExpiracion(sesion.expiraEn)}',
+                                    'Vigencia de sesion hasta: ${_formatearExpiracion(widget.sesion.expiraEn)}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: textSecondary,
                                     ),
                                   ),
+                                  if (_materias.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Materias sincronizadas: ${_materias.length}${_desdeCache ? ' (desde cache offline)' : ''}',
+                                      key: const Key('session-courses-synced'),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: textPrimary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                  if (_errorRed != null) ...<Widget>[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _errorRed!,
+                                      key: const Key('session-api-error'),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: AppColors.statusError,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -845,7 +958,7 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                               height: 44,
                               child: OutlinedButton(
                                 key: const Key('session-open-landing-button'),
-                                onPressed: onAbrirPortalPublico,
+                                onPressed: widget.onAbrirPortalPublico,
                                 style: OutlinedButton.styleFrom(
                                   side: BorderSide(color: borderColor),
                                   shape: RoundedRectangleBorder(
@@ -860,7 +973,7 @@ class SesionActivaDestinoScreen extends StatelessWidget {
                               height: 44,
                               child: FilledButton(
                                 key: const Key('session-logout-button'),
-                                onPressed: onCerrarSesion,
+                                onPressed: widget.onCerrarSesion,
                                 style: FilledButton.styleFrom(
                                   elevation: 0,
                                   backgroundColor: AppColors.statusError,

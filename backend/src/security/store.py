@@ -3,7 +3,6 @@
 from src.security.auth import hash_password
 from src.security.models import AuthUser
 
-
 _USERS: dict[str, AuthUser] = {
     "alumno.central@edu.uaa.mx": AuthUser(
         id_usuario="1001",

@@ -1,18 +1,39 @@
 // Entidad de dominio que representa una sesion autenticada en LumenUAA
 class UsuarioSesion {
+  final String? idUsuario;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
   final String token;
+  final String? refreshToken;
   final DateTime expiraEn;
 
   const UsuarioSesion({
+    this.idUsuario,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
     required this.token,
+    this.refreshToken,
     required this.expiraEn,
   });
+
+  // Devuelve una copia de la sesion actualizando tokens tras una renovacion JWT
+  UsuarioSesion copiarConTokens({
+    required String nuevoToken,
+    String? nuevoRefreshToken,
+    DateTime? nuevaExpiracion,
+  }) {
+    return UsuarioSesion(
+      idUsuario: idUsuario,
+      correoInstitucional: correoInstitucional,
+      rolBackend: rolBackend,
+      idCampus: idCampus,
+      token: nuevoToken,
+      refreshToken: nuevoRefreshToken ?? refreshToken,
+      expiraEn: nuevaExpiracion ?? expiraEn,
+    );
+  }
 
   // Devuelve la etiqueta visible del rol segun el contrato del backend
   String get rolEtiqueta {

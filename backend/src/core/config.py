@@ -5,11 +5,24 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://localhost:3000",
+    "http://localhost:8080",
+    "http://localhost:8090",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:8080",
+    "http://127.0.0.1:8090",
+)
+
 
 def _parse_cors_origins(raw_origins: str) -> list[str]:
-    """Convierte una cadena de origenes separados por coma en una lista limpia."""
-    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
-    return origins or ["*"]
+    """Convierte origenes separados por coma y descarta comodines inseguros."""
+    origins = [
+        origin.strip().rstrip("/")
+        for origin in raw_origins.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+    return origins or list(DEFAULT_CORS_ORIGINS)
 
 
 @dataclass(frozen=True)
@@ -27,10 +40,7 @@ class Settings:
     api_v1_prefix: str = field(default_factory=lambda: os.getenv("API_V1_PREFIX", "/api/v1"))
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_cors_origins(
-            os.getenv(
-                "CORS_ORIGINS",
-                "http://localhost:3000,http://localhost:8080,http://127.0.0.1:8080,*",
-            )
+            os.getenv("CORS_ORIGINS", ",".join(DEFAULT_CORS_ORIGINS))
         )
     )
     shard_central_dsn: str = field(
@@ -55,9 +65,7 @@ class Settings:
     jwt_access_minutes: int = field(
         default_factory=lambda: int(os.getenv("JWT_ACCESS_MINUTES", "30"))
     )
-    jwt_refresh_days: int = field(
-        default_factory=lambda: int(os.getenv("JWT_REFRESH_DAYS", "7"))
-    )
+    jwt_refresh_days: int = field(default_factory=lambda: int(os.getenv("JWT_REFRESH_DAYS", "7")))
 
     def obtener_info_shard(self, id_campus: int) -> dict[str, Any]:
         """Resuelve el metadato del nodo PostgreSQL correspondiente a la Shard Key id_campus."""

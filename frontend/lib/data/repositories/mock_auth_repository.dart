@@ -1,3 +1,4 @@
+import '../../core/services/offline_cache_service.dart';
 import '../../core/services/session_storage.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../../domain/exceptions/auth_exception.dart';
@@ -63,6 +64,7 @@ class MockAuthRepository implements AuthRepository {
   };
 
   final SessionStorage _storage;
+  final OfflineCacheService? offlineCache;
   final Duration latenciaSimulada;
   final DateTime Function() _reloj;
 
@@ -73,6 +75,7 @@ class MockAuthRepository implements AuthRepository {
 
   MockAuthRepository({
     SessionStorage? storage,
+    this.offlineCache,
     this.latenciaSimulada = const Duration(milliseconds: 400),
     DateTime Function()? reloj,
   }) : _storage = storage ?? SessionStorage(reloj: reloj),
@@ -228,16 +231,38 @@ class MockAuthRepository implements AuthRepository {
     return confirmarDesafioMfa(desafio);
   }
 
-  // Restaura la sesion desde almacenamiento seguro si sigue vigente
+  // Renueva la sesion mock vigente si aun existe en almacenamiento
   @override
-  Future<UsuarioSesion?> restaurarSesion() {
-    return _storage.restaurarSesion();
+  Future<UsuarioSesion?> renovarSesion() async {
+    final UsuarioSesion? actual = await _storage.restaurarSesion();
+    if (actual == null) {
+      return null;
+    }
+    final DateTime ahora = _reloj();
+    final UsuarioSesion renovada = actual.copiarConTokens(
+      nuevoToken:
+          'mock-${actual.rolBackend}-${actual.idCampus ?? 0}-${ahora.millisecondsSinceEpoch}',
+      nuevaExpiracion: ahora.add(duracionSesion),
+    );
+    await _storage.guardarSesion(renovada);
+    return renovada;
   }
 
-  // Elimina la sesion almacenada en el dispositivo
+  // Restaura la sesion y limpia el cache si la sesion anterior expiro
   @override
-  Future<void> cerrarSesion() {
-    return _storage.limpiarSesion();
+  Future<UsuarioSesion?> restaurarSesion() async {
+    final UsuarioSesion? sesion = await _storage.restaurarSesion();
+    if (_storage.ultimaSesionExpiro) {
+      await offlineCache?.limpiarTodo();
+    }
+    return sesion;
+  }
+
+  // Elimina la sesion y el cache offline para proteger al siguiente usuario
+  @override
+  Future<void> cerrarSesion() async {
+    await _storage.limpiarSesion();
+    await offlineCache?.limpiarTodo();
   }
 
   // Guarda la preferencia de tema oscuro del usuario
