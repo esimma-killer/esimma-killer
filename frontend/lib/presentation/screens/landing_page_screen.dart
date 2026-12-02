@@ -6,6 +6,7 @@ import '../../data/repositories/portal_repository.dart';
 import '../../domain/entities/aviso_institucional.dart';
 import '../../domain/entities/evento_calendario.dart';
 import '../../domain/entities/portal_models.dart';
+import '../../domain/entities/usuario_sesion.dart';
 import '../widgets/campus_services_section.dart';
 import '../widgets/daily_summary_and_live_campus_widgets.dart';
 import '../widgets/hover_animated_card.dart';
@@ -16,6 +17,7 @@ import '../widgets/quick_access_grid.dart';
 import '../widgets/school_calendar_card.dart';
 import '../widgets/transport_and_faq_widgets.dart';
 import '../widgets/university_activities_section.dart';
+import 'login_screen.dart';
 
 // Portal principal UAA con navegacion multi-ventana, header fijo en PC y secciones condicionales
 class LandingPageScreen extends StatefulWidget {
@@ -23,6 +25,9 @@ class LandingPageScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final ValueChanged<bool>? onRoleChanged;
   final ValueChanged<String>? onSectionChanged;
+  final ValueChanged<String>? onLoginRequested;
+  final UsuarioSesion? usuarioAutenticado;
+  final VoidCallback? onCerrarSesion;
   final PortalRepository repository;
 
   const LandingPageScreen({
@@ -31,6 +36,9 @@ class LandingPageScreen extends StatefulWidget {
     required this.onToggleTheme,
     this.onRoleChanged,
     this.onSectionChanged,
+    this.onLoginRequested,
+    this.usuarioAutenticado,
+    this.onCerrarSesion,
     this.repository = const PortalRepository(),
   });
 
@@ -152,14 +160,43 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
   void initState() {
     super.initState();
     _perfilesDisponibles = widget.repository.obtenerPerfilesPrueba();
-    _sesionActiva = _perfilesDisponibles.first;
-    _idCampusSeleccionado = _sesionActiva.idCampusOrigen;
+    _sesionActiva = _resolverPerfilInicial();
+    _idCampusSeleccionado =
+        widget.usuarioAutenticado?.idCampus ?? _sesionActiva.idCampusOrigen;
     _idsMenuRapido = <String>[
       'aula_tareas',
       'mapa',
       'esiima_inscripcion',
       'servicios',
     ];
+  }
+
+  // Selecciona el perfil inicial coherente con el rol autenticado en el login
+  SesionUsuarioUaa _resolverPerfilInicial() {
+    final UsuarioSesion? auth = widget.usuarioAutenticado;
+    if (auth == null) {
+      return _perfilesDisponibles.first;
+    }
+    if (auth.rolBackend == 'coordinador') {
+      final SesionUsuarioUaa baseDocente = _perfilesDisponibles.firstWhere(
+        (SesionUsuarioUaa perfil) => perfil.esProfesor,
+        orElse: () => _perfilesDisponibles.first,
+      );
+      return SesionUsuarioUaa(
+        nombre: 'Administrativo UAA',
+        identificador: auth.correoInstitucional,
+        esProfesor: true,
+        idCampusOrigen: auth.idCampus ?? 1,
+        resumenDiario: baseDocente.resumenDiario,
+      );
+    }
+    final bool buscaDocente = auth.rolBackend == 'profesor';
+    for (final SesionUsuarioUaa perfil in _perfilesDisponibles) {
+      if (perfil.esProfesor == buscaDocente) {
+        return perfil;
+      }
+    }
+    return _perfilesDisponibles.first;
   }
 
   @override
@@ -221,15 +258,18 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     }
   }
 
-  // Muestra notificacion clara indicando la conexion con el Login del Issue #22
+  // Redirige al modulo autenticado o al Login si la pantalla se usa de forma aislada
   void _mostrarAvisoAcceso(String destino) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Modulo "$destino": Redirigira al Login Unificado (Issue #22).',
+    if (widget.onLoginRequested != null) {
+      widget.onLoginRequested!(destino);
+      return;
+    }
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext routeContext) => LoginScreen(
+          onLoginExitoso: (_) => Navigator.of(routeContext).pop(),
         ),
-        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -974,18 +1014,72 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     );
   }
 
-  // Selector de sesion que muestra el nombre del usuario y despliega su nombre e ID
+  // Selector de sesion que muestra la cuenta autenticada sin permitir cambio de rol
   Widget _buildSessionSelectorPill({bool compact = false}) {
+    final bool estaAutenticado = widget.usuarioAutenticado != null;
     return PopupMenuButton<SesionUsuarioUaa>(
-      tooltip: 'Cambiar sesion detectada (Alumno / Docente)',
+      tooltip: estaAutenticado
+          ? 'Cuenta autenticada y cierre de sesion'
+          : 'Cambiar sesion detectada (Alumno / Docente)',
       onSelected: _cambiarSesionDetectada,
       itemBuilder: (BuildContext context) {
-        return _perfilesDisponibles.map((SesionUsuarioUaa sesion) {
-          return PopupMenuItem<SesionUsuarioUaa>(
-            value: sesion,
-            child: Text('${sesion.nombre} (${sesion.identificador})'),
-          );
-        }).toList();
+        final List<PopupMenuEntry<SesionUsuarioUaa>> items =
+            <PopupMenuEntry<SesionUsuarioUaa>>[
+              if (estaAutenticado) ...<PopupMenuEntry<SesionUsuarioUaa>>[
+                PopupMenuItem<SesionUsuarioUaa>(
+                  enabled: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        widget.usuarioAutenticado!.correoInstitucional,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      Text(
+                        '${widget.usuarioAutenticado!.rolEtiqueta} · ${widget.usuarioAutenticado!.campusEtiqueta}',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else ...<PopupMenuEntry<SesionUsuarioUaa>>[
+                ..._perfilesDisponibles.map((SesionUsuarioUaa sesion) {
+                  return PopupMenuItem<SesionUsuarioUaa>(
+                    value: sesion,
+                    child: Text('${sesion.nombre} (${sesion.identificador})'),
+                  );
+                }),
+              ],
+              if (widget.onCerrarSesion != null) ...<
+                PopupMenuEntry<SesionUsuarioUaa>
+              >[
+                const PopupMenuDivider(),
+                PopupMenuItem<SesionUsuarioUaa>(
+                  onTap: widget.onCerrarSesion,
+                  child: const Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.logout_outlined,
+                        size: 18,
+                        color: AppColors.statusError,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Cerrar sesion',
+                        style: TextStyle(
+                          color: AppColors.statusError,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ];
+        return items;
       },
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: compact ? 230 : 280),
@@ -1752,6 +1846,26 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
                     onChanged: (_) => widget.onToggleTheme(),
                   ),
                   onTap: widget.onToggleTheme,
+                ),
+              ],
+              if (widget.onCerrarSesion != null) ...<Widget>[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.logout_outlined,
+                    color: AppColors.statusError,
+                  ),
+                  title: const Text(
+                    'Cerrar sesion',
+                    style: TextStyle(
+                      color: AppColors.statusError,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onCerrarSesion!();
+                  },
                 ),
               ],
             ],

@@ -4,6 +4,7 @@ import 'package:esimma_frontend/core/services/geolocation_service.dart';
 import 'package:esimma_frontend/data/repositories/portal_repository.dart';
 import 'package:esimma_frontend/domain/entities/aviso_institucional.dart';
 import 'package:esimma_frontend/domain/entities/portal_models.dart';
+import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/widgets/building_info_sheet.dart';
 import 'package:esimma_frontend/presentation/widgets/interactive_campus_map_section.dart';
@@ -12,12 +13,25 @@ import 'package:esimma_frontend/presentation/widgets/university_activities_secti
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Crea una sesion de prueba vigente para probar la Landing Page autenticada
+UsuarioSesion _sesionPruebaLanding() {
+  return UsuarioSesion(
+    correoInstitucional: 'al123456@edu.uaa.mx',
+    rolBackend: 'estudiante',
+    idCampus: 1,
+    token: 'mock-estudiante-1-test',
+    expiraEn: DateTime.now().add(const Duration(hours: 48)),
+  );
+}
+
 // Suite de pruebas de widget y rutas peatonales para validar el Portal UAA
 void main() {
   testWidgets(
     'Renderiza TU RESUMEN DE HOY EN LA UAA sin adeudos null y oculta flechas del carrusel por defecto',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EsimmaApp());
+      await tester.pumpWidget(
+        EsimmaApp(sesionInicial: _sesionPruebaLanding()),
+      );
 
       // Verifica el titulo limpio del resumen diario sin texto extra de sin adeudos
       expect(find.text('TU RESUMEN DE HOY EN LA UAA'), findsOneWidget);
@@ -167,7 +181,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const EsimmaApp());
+      await tester.pumpWidget(
+        EsimmaApp(sesionInicial: _sesionPruebaLanding()),
+      );
       await tester.pump(const Duration(milliseconds: 200));
 
       final String nombreSesion = const PortalRepository()
@@ -768,7 +784,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const EsimmaApp());
+      await tester.pumpWidget(
+        EsimmaApp(sesionInicial: _sesionPruebaLanding()),
+      );
       await tester.pump(const Duration(milliseconds: 700));
 
       expect(find.text('TU RESUMEN DE HOY EN LA UAA'), findsOneWidget);

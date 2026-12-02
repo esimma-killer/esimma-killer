@@ -110,3 +110,28 @@ El mapa usa `geolocator` para el GPS real en Android, Windows, Linux y Web.
 - **Linux:** usa Geoclue cuando esta disponible. Si no lo esta, la app continua en modo manual.
 
 Si el usuario niega el permiso o el GPS no esta disponible, el mapa conserva el modo manual para elegir origen y destino.
+
+---
+
+## 6. Login mock (Issue #22)
+
+La pantalla de inicio de sesion unificado (`LoginScreen`) es la puerta de entrada general de **LumenUAA** (tanto para la Landing Page como para E-SIIMA y Aula Virtual) y opera actualmente en modo mock alineado al contrato REST del issue `#19` (`POST /api/v1/auth/login` y `GET /api/v1/auth/me`).
+
+- **Dominio permitido:** exclusivamente correos institucionales terminados en `@edu.uaa.mx` (normalizados con `trim()` y `toLowerCase()`).
+- **Sin seleccion manual de rol ni campus:** ambos valores se deducen automaticamente del usuario autenticado (`estudiante` -> Alumno, `profesor` -> Docente, `coordinador` -> Administrativo).
+- **Verificacion en dos pasos (demo):** tras validar credenciales se muestra un paso simulado de **Microsoft Authenticator** con coincidencia de numero de dos digitos (vigencia de 2 minutos) solo para demostracion.
+- **Proteccion contra fuerza bruta:** cada intento fallido consecutivo duplica el tiempo de procesamiento (retardo progresivo exponencial hasta 8 segundos) y, al acumular 5 intentos fallidos, bloquea temporalmente la cuenta con enfriamiento progresivo (30s, 60s, 120s, 240s).
+- **Persistencia de sesion y tema:** se guarda mediante `shared_preferences` (`auth_email`, `auth_role`, `auth_campus`, `auth_token`, `auth_expira` y `pref_dark_mode`) para mantener compatibilidad directa en Web, Android, Windows y Linux sin requerir C++ ATL. Nunca se almacena la contrasena. La preferencia de modo oscuro se aplica automaticamente al iniciar o cerrar sesion.
+- **Vigencia del token mock:** los tokens generados localmente tienen formato `mock-<rol>-<campus>-<millis>` y expiran automaticamente a las **48 horas** (validado al iniciar, al reanudar la app y al abrir modulos); al expirar, el almacenamiento de sesion se limpia y la app vuelve al login.
+
+### Credenciales mock de prueba
+
+| Correo institucional | Contrasena | Rol backend | Etiqueta UI | Campus |
+|---|---|---|---|---|
+| `alumno.central@edu.uaa.mx` | `AlumnoCentral123!` | `estudiante` | Alumno | Campus Central (1) |
+| `profesor.central@edu.uaa.mx` | `ProfesorCentral123!` | `profesor` | Docente | Campus Central (1) |
+| `coordinador@edu.uaa.mx` | `Coordinador123!` | `coordinador` | Administrativo | Sin campus asignado |
+| `al123456@edu.uaa.mx` | `Alumno123!` | `estudiante` | Alumno | Campus Central (1) |
+| `docente00001@edu.uaa.mx` | `Docente123!` | `profesor` | Docente | Campus Central (1) |
+
+*Nota para integracion backend:* los usuarios `al123456@edu.uaa.mx` y `docente00001@edu.uaa.mx` son cuentas de apoyo en el mock de Flutter para demostrar los patrones sinteticos; se recomienda reflejarlos en `backend/src/security/store.py` cuando se conecte el cliente HTTP real (`HttpAuthRepository` implementando `AuthRepository`). La interfaz `AuthRepository` deja tambien documentado el punto de extension futuro para MFA con Microsoft Authenticator.

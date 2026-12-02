@@ -3,7 +3,11 @@ import 'package:flutter/services.dart';
 
 import 'core/services/window_title_service.dart';
 import 'core/theme/app_theme.dart';
+import 'data/repositories/auth_repository.dart';
+import 'data/repositories/mock_auth_repository.dart';
+import 'domain/entities/usuario_sesion.dart';
 import 'presentation/screens/landing_page_screen.dart';
+import 'presentation/screens/login_screen.dart';
 
 // Punto de entrada principal de la aplicacion Flutter
 void main() {
@@ -13,38 +17,133 @@ void main() {
   runApp(const EsimmaApp());
 }
 
-// Widget raiz de la aplicacion con transicion suave de tema y titulo dinamico por rol
+// Widget raiz de la aplicacion con login obligatorio, sesion persistente de 48h y tema automatico
 class EsimmaApp extends StatefulWidget {
-  const EsimmaApp({super.key});
+  final AuthRepository? authRepository;
+  final UsuarioSesion? sesionInicial;
+  final DateTime Function()? reloj;
+
+  const EsimmaApp({
+    super.key,
+    this.authRepository,
+    this.sesionInicial,
+    this.reloj,
+  });
 
   @override
   State<EsimmaApp> createState() => _EsimmaAppState();
 }
 
-class _EsimmaAppState extends State<EsimmaApp> {
+class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   final WindowTitleService _windowTitleService = const WindowTitleService();
+  late final AuthRepository _authRepository;
+  late final DateTime Function() _reloj;
+
+  UsuarioSesion? _sesion;
+  String? _moduloActivo;
+  String? _mensajeSesionExpirada;
+  bool _cargandoInicial = true;
+
   bool _isDarkMode = false;
   bool _esProfesor = false;
   String _vistaActual = 'Inicio';
-  String _tabTitle = 'LumenUAA | Alumno - Inicio';
+  String _tabTitle = 'LumenUAA | Portal Academico';
 
-  // Alterna entre el modo visual claro y el modo oscuro con interpolacion suave
-  void _toggleTheme() {
-    setState(() {
-      _isDarkMode = !_isDarkMode;
-    });
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _authRepository = widget.authRepository ?? MockAuthRepository();
+    _reloj = widget.reloj ?? DateTime.now;
+    _sesion = widget.sesionInicial;
+    _cargandoInicial = widget.sesionInicial == null;
+    if (_sesion != null) {
+      _esProfesor = _sesion!.rolBackend != 'estudiante';
+      _tabTitle = 'LumenUAA | ${_sesion!.rolEtiqueta} - Inicio';
+    }
+    _restaurarPreferenciasYSesion();
   }
 
-  // Actualiza el titulo de la pestana y de la ventana de Windows con rol y vista actual
-  void _actualizarTitulo({bool? esProfesor, String? vista}) {
-    if (esProfesor != null) {
-      _esProfesor = esProfesor;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Revisa si la sesion expiro cuando el usuario regresa a la aplicacion
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _verificarVigenciaSesionActiva();
     }
-    if (vista != null && vista.isNotEmpty) {
-      _vistaActual = vista;
+  }
+
+  // Valida en tiempo de ejecucion si la sesion activa supero las 48 horas
+  Future<bool> _verificarVigenciaSesionActiva() async {
+    final UsuarioSesion? actual = _sesion;
+    if (actual == null) {
+      return false;
     }
-    final String rol = _esProfesor ? 'Profesor' : 'Alumno';
-    final String nuevoTitulo = 'LumenUAA | $rol - $_vistaActual';
+    if (!actual.estaExpirada(_reloj())) {
+      return true;
+    }
+
+    await _authRepository.cerrarSesion();
+    if (!mounted) {
+      return false;
+    }
+    setState(() {
+      _sesion = null;
+      _moduloActivo = null;
+      _mensajeSesionExpirada = 'Tu sesion expiro. Inicia sesion nuevamente.';
+    });
+    _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    return false;
+  }
+
+  // Restaura automaticamente el tema de la sesion anterior y la sesion vigente de 48h
+  Future<void> _restaurarPreferenciasYSesion() async {
+    final bool? temaGuardado = await _authRepository.cargarTemaOscuro();
+    final UsuarioSesion? sesionGuardada = _sesion ??
+        await _authRepository.restaurarSesion();
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _cargandoInicial = false;
+      if (temaGuardado != null) {
+        _isDarkMode = temaGuardado;
+      }
+      if (sesionGuardada != null && !sesionGuardada.estaExpirada(_reloj())) {
+        _sesion = sesionGuardada;
+        _esProfesor = sesionGuardada.rolBackend != 'estudiante';
+        _mensajeSesionExpirada = null;
+      } else if (_authRepository.ultimaSesionExpiro ||
+          (sesionGuardada != null && sesionGuardada.estaExpirada(_reloj()))) {
+        _sesion = null;
+        _mensajeSesionExpirada = 'Tu sesion expiro. Inicia sesion nuevamente.';
+      }
+    });
+
+    if (_sesion != null) {
+      _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - $_vistaActual');
+    } else {
+      _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    }
+  }
+
+  // Alterna entre modo claro y oscuro y guarda la preferencia para proximas sesiones
+  void _toggleTheme() {
+    final bool nuevoModoOscuro = !_isDarkMode;
+    setState(() {
+      _isDarkMode = nuevoModoOscuro;
+    });
+    _authRepository.guardarTemaOscuro(nuevoModoOscuro);
+  }
+
+  // Aplica un titulo directo en pestana, selector del sistema y ventana de escritorio
+  void _aplicarTituloDirecto(String nuevoTitulo) {
     if (_tabTitle != nuevoTitulo) {
       setState(() {
         _tabTitle = nuevoTitulo;
@@ -57,6 +156,106 @@ class _EsimmaAppState extends State<EsimmaApp> {
       ),
     );
     _windowTitleService.actualizar(nuevoTitulo);
+  }
+
+  // Actualiza el titulo de la pestana y de la ventana de Windows con rol y vista actual
+  void _actualizarTitulo({bool? esProfesor, String? vista}) {
+    if (esProfesor != null) {
+      _esProfesor = esProfesor;
+    }
+    if (vista != null && vista.isNotEmpty) {
+      _vistaActual = vista;
+    }
+    final String rol = _sesion?.rolEtiqueta ?? (_esProfesor ? 'Profesor' : 'Alumno');
+    _aplicarTituloDirecto('LumenUAA | $rol - $_vistaActual');
+  }
+
+  // Abre directamente el panel del modulo validando primero que la sesion siga vigente
+  Future<void> _abrirModuloAutenticado(String destino) async {
+    final bool vigente = await _verificarVigenciaSesionActiva();
+    if (!vigente || !mounted || _sesion == null) {
+      return;
+    }
+    setState(() {
+      _moduloActivo = destino;
+    });
+    _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - $destino');
+  }
+
+  // Actualiza el estado global cuando el login y la verificacion MFA concluyen
+  void _manejarLoginExitoso(UsuarioSesion sesion) {
+    setState(() {
+      _sesion = sesion;
+      _esProfesor = sesion.rolBackend != 'estudiante';
+      _moduloActivo = null;
+      _mensajeSesionExpirada = null;
+      _vistaActual = 'Inicio';
+    });
+    _aplicarTituloDirecto('LumenUAA | ${sesion.rolEtiqueta} - Inicio');
+  }
+
+  // Cierra la sesion actual y regresa a la pantalla de inicio de sesion conservando el tema
+  Future<void> _manejarCerrarSesion() async {
+    await _authRepository.cerrarSesion();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _sesion = null;
+      _moduloActivo = null;
+      _mensajeSesionExpirada = null;
+    });
+    _aplicarTituloDirecto('LumenUAA | Portal Academico');
+  }
+
+  // Construye la pantalla activa evitando parpadeo inicial del login al restaurar sesion
+  Widget _construirPantallaActiva() {
+    if (_cargandoInicial) {
+      return const Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    if (_sesion == null) {
+      return LoginScreen(
+        authRepository: _authRepository,
+        mensajeSesionExpirada: _mensajeSesionExpirada,
+        onLoginExitoso: _manejarLoginExitoso,
+      );
+    }
+
+    if (_moduloActivo != null) {
+      return SesionActivaDestinoScreen(
+        sesion: _sesion!,
+        moduloSolicitado: _moduloActivo,
+        isDarkMode: _isDarkMode,
+        onToggleTheme: _toggleTheme,
+        onCerrarSesion: _manejarCerrarSesion,
+        onAbrirPortalPublico: () {
+          setState(() {
+            _moduloActivo = null;
+          });
+          _actualizarTitulo();
+        },
+      );
+    }
+
+    return LandingPageScreen(
+      isDarkMode: _isDarkMode,
+      onToggleTheme: _toggleTheme,
+      usuarioAutenticado: _sesion,
+      onCerrarSesion: _manejarCerrarSesion,
+      onRoleChanged: (bool esProfesor) =>
+          _actualizarTitulo(esProfesor: esProfesor),
+      onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
+      onLoginRequested: (String destino) => _abrirModuloAutenticado(destino),
+    );
   }
 
   // Construye el MaterialApp con cambio instantaneo de tema sin interpolacion por cuadros
@@ -72,13 +271,7 @@ class _EsimmaAppState extends State<EsimmaApp> {
       home: Title(
         title: _tabTitle,
         color: const Color(0xFF15325E),
-        child: LandingPageScreen(
-          isDarkMode: _isDarkMode,
-          onToggleTheme: _toggleTheme,
-          onRoleChanged: (bool esProfesor) =>
-              _actualizarTitulo(esProfesor: esProfesor),
-          onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
-        ),
+        child: _construirPantallaActiva(),
       ),
     );
   }
