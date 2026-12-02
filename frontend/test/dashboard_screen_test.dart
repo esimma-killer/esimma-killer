@@ -8,6 +8,8 @@ import 'package:esimma_frontend/core/theme/app_colors.dart';
 import 'package:esimma_frontend/core/theme/app_theme.dart';
 import 'package:esimma_frontend/data/repositories/api_portal_repository.dart';
 import 'package:esimma_frontend/data/repositories/http_auth_repository.dart';
+import 'package:esimma_frontend/data/repositories/mock_tareas_repository.dart';
+import 'package:esimma_frontend/data/repositories/tareas_repository.dart';
 import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/screens/course_detail_screen.dart';
@@ -228,6 +230,7 @@ void main() {
     VoidCallback? onCerrarSesion,
     VoidCallback? onAbrirPortalPublico,
     DashboardSection seccionInicial = DashboardSection.inicio,
+    TareasRepository? tareasRepository,
   }) {
     return MaterialApp(
       theme: AppTheme.lightTheme,
@@ -243,6 +246,7 @@ void main() {
         onCerrarSesion: onCerrarSesion ?? () {},
         onAbrirPortalPublico: onAbrirPortalPublico,
         seccionInicial: seccionInicial,
+        tareasRepository: tareasRepository,
       ),
     );
   }
@@ -533,7 +537,7 @@ void main() {
     );
 
     testWidgets(
-      'Sin desbordamiento en 360, 768, 1024, 1440, 1920 y 2560 px en Inicio, Cursos, Perfil y Detalle',
+      'Sin desbordamiento en 360, 768, 1024, 1440, 1920 y 2560 px en Inicio, Cursos, Tareas, Perfil y Detalle',
       (WidgetTester tester) async {
         const List<double> anchos = <double>[360, 768, 1024, 1440, 1920, 2560];
         addTearDown(tester.view.resetPhysicalSize);
@@ -554,6 +558,9 @@ void main() {
             envolverDashboard(
               apiClient: apiClient,
               onAbrirPortalPublico: () {},
+              tareasRepository: MockTareasRepository(
+                latencia: Duration.zero,
+              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -583,6 +590,26 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'Cursos en $ancho px');
+
+          if (ancho < 700) {
+            await tester.tap(
+              find.descendant(
+                of: find.byKey(const Key('dashboard-bottom-nav')),
+                matching: find.text('Tareas'),
+              ),
+            );
+          } else if (ancho < 1024) {
+            await tester.tap(
+              find.descendant(
+                of: find.byKey(const Key('dashboard-navigation-rail')),
+                matching: find.text('Tareas'),
+              ),
+            );
+          } else {
+            await tester.tap(find.byKey(const Key('nav-tareas')));
+          }
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'Tareas en $ancho px');
 
           if (ancho < 700) {
             await tester.tap(
@@ -749,6 +776,78 @@ void main() {
           ),
           isEmpty,
         );
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'Navega a Tareas y muestra la bandeja del alumno',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav-tareas')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('dashboard-tareas-section')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('tareas-alumno-view')), findsOneWidget);
+        expect(find.text('Mis tareas'), findsOneWidget);
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'Navega a Tareas y muestra la gestion docente',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            sesion: crearSesionAlumno(
+              correo: 'profesor.central@edu.uaa.mx',
+              rol: 'profesor',
+            ),
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav-tareas')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('dashboard-tareas-section')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('tareas-docente-view')), findsOneWidget);
+        expect(find.text('Gestion de tareas'), findsOneWidget);
         apiClient.dispose();
       },
     );

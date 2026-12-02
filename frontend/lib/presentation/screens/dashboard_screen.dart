@@ -5,6 +5,8 @@ import '../../core/constants/app_constants.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/repositories/api_portal_repository.dart';
+import '../../data/repositories/mock_tareas_repository.dart';
+import '../../data/repositories/tareas_repository.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../../domain/exceptions/api_exception.dart';
 import '../widgets/course_card.dart';
@@ -12,9 +14,11 @@ import '../widgets/dashboard_summary_card.dart';
 import '../widgets/empty_state_card.dart';
 import '../widgets/section_loading_placeholder.dart';
 import 'course_detail_screen.dart';
+import 'tareas/tareas_alumno_view.dart';
+import 'tareas/tareas_docente_view.dart';
 
-// Destinos principales del shell autenticado de LumenUAA (Issue #28)
-enum DashboardSection { inicio, cursos, perfil }
+// Destinos principales del shell autenticado de LumenUAA (Issues #28 y #29)
+enum DashboardSection { inicio, cursos, tareas, perfil }
 
 // Contenedor autenticado responsivo con Inicio, Cursos y Perfil conectado a la API REST
 class DashboardScreen extends StatefulWidget {
@@ -27,6 +31,7 @@ class DashboardScreen extends StatefulWidget {
   final ValueChanged<String>? onSectionChanged;
   final ValueListenable<bool>? modoOfflineListenable;
   final DashboardSection seccionInicial;
+  final TareasRepository? tareasRepository;
 
   const DashboardScreen({
     super.key,
@@ -39,6 +44,7 @@ class DashboardScreen extends StatefulWidget {
     this.onSectionChanged,
     this.modoOfflineListenable,
     this.seccionInicial = DashboardSection.inicio,
+    this.tareasRepository,
   });
 
   @override
@@ -47,6 +53,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late DashboardSection _seccionActiva;
+  late final TareasRepository _tareasRepository;
   final TextEditingController _busquedaController = TextEditingController();
   String _consultaBusqueda = '';
   FiltroCursos _filtroCursos = FiltroCursos.todas;
@@ -66,12 +73,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _periodoActual = '';
   DateTime _mesCalendario = DateTime(DateTime.now().year, DateTime.now().month);
   bool _calendarioExpandido = false;
+  bool _tareasVisitada = false;
   String? _errorMaterias;
 
   @override
   void initState() {
     super.initState();
     _seccionActiva = widget.seccionInicial;
+    _tareasVisitada = widget.seccionInicial == DashboardSection.tareas;
+    _tareasRepository = widget.tareasRepository ?? MockTareasRepository();
     _sinConexion = widget.modoOfflineListenable?.value ?? false;
     widget.modoOfflineListenable?.addListener(_onModoOfflineChanged);
     _cargarDatos();
@@ -115,6 +125,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return 'Inicio';
       case DashboardSection.cursos:
         return 'Cursos';
+      case DashboardSection.tareas:
+        return 'Tareas';
       case DashboardSection.perfil:
         return 'Perfil';
     }
@@ -127,6 +139,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     setState(() {
       _seccionActiva = nuevaSeccion;
+      if (nuevaSeccion == DashboardSection.tareas) {
+        _tareasVisitada = true;
+      }
     });
     widget.onSectionChanged?.call(_tituloSeccion(nuevaSeccion));
   }
@@ -862,6 +877,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   itemKey: const Key('nav-cursos'),
                 ),
                 buildNavItem(
+                  section: DashboardSection.tareas,
+                  icon: Icons.assignment_outlined,
+                  activeIcon: Icons.assignment,
+                  label: 'Tareas',
+                  itemKey: const Key('nav-tareas'),
+                ),
+                buildNavItem(
                   section: DashboardSection.perfil,
                   icon: Icons.person_outline,
                   activeIcon: Icons.person,
@@ -1035,6 +1057,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: Icon(Icons.menu_book_outlined),
             selectedIcon: Icon(Icons.menu_book),
             label: Text('Cursos'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: Text('Tareas'),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.person_outline),
@@ -2200,7 +2227,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // Vista 3: Perfil con datos de cuenta, unico toggle de tema y unico cierre de sesion
+  // Vista 3: modulo de tareas del alumno o del docente segun el rol
+  Widget _buildTareasSection(BuildContext context) {
+    final Widget contenido = widget.sesion.rolBackend == 'estudiante'
+        ? TareasAlumnoView(
+            sesion: widget.sesion,
+            repository: _tareasRepository,
+          )
+        : TareasDocenteView(
+            sesion: widget.sesion,
+            repository: _tareasRepository,
+          );
+
+    return KeyedSubtree(
+      key: const Key('dashboard-tareas-section'),
+      child: contenido,
+    );
+  }
+
+  // Vista 4: Perfil con datos de cuenta, unico toggle de tema y unico cierre de sesion
   Widget _buildPerfilSection(
     BuildContext context, {
     required double contentWidth,
@@ -2438,6 +2483,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     contentWidth: contentAreaWidth,
                     horizontalPadding: horizontalPadding,
                   ),
+                  _tareasVisitada
+                      ? _buildTareasSection(context)
+                      : const SizedBox.shrink(),
                   _buildPerfilSection(
                     context,
                     contentWidth: contentAreaWidth,
@@ -2490,6 +2538,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         icon: Icon(Icons.menu_book_outlined),
                         selectedIcon: Icon(Icons.menu_book),
                         label: 'Cursos',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.assignment_outlined),
+                        selectedIcon: Icon(Icons.assignment),
+                        label: 'Tareas',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.person_outline),

@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/tarea_models.dart';
 import '../../../domain/exceptions/tareas_exception.dart';
 import 'tareas_empty_state.dart';
+import 'tareas_visuals.dart';
 
 // Formulario docente para publicar una tarea en una materia existente
 class PublicarTareaForm extends StatefulWidget {
@@ -249,7 +250,11 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
               key: const Key('publicar-materia-field'),
               initialValue: _materiaSeleccionada,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Materia'),
+              decoration: decoracionCampoTareas(
+                context,
+                'Materia',
+                icono: Icons.school_outlined,
+              ),
               items: _materias.entries
                   .map(
                     (MapEntry<String, String> entry) =>
@@ -273,9 +278,11 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
               controller: _tituloController,
               enabled: !_cargando,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Titulo',
-                hintText: 'Ej. Practica 02: Transacciones',
+              decoration: decoracionCampoTareas(
+                context,
+                'Titulo',
+                hint: 'Ej. Practica 02: Transacciones',
+                icono: Icons.title,
               ),
             ),
             const SizedBox(height: 12),
@@ -285,9 +292,11 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
               enabled: !_cargando,
               minLines: 3,
               maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Descripcion',
-                alignLabelWithHint: true,
+              decoration: decoracionCampoTareas(
+                context,
+                'Descripcion',
+                etiquetaArriba: true,
+                icono: Icons.notes_outlined,
               ),
             ),
             const SizedBox(height: 12),
@@ -300,9 +309,11 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
                     controller: _fechaController,
                     enabled: !_cargando,
                     keyboardType: TextInputType.datetime,
-                    decoration: const InputDecoration(
-                      labelText: 'Fecha limite',
-                      hintText: 'dd/mm/aaaa',
+                    decoration: decoracionCampoTareas(
+                      context,
+                      'Fecha limite',
+                      hint: 'dd/mm/aaaa',
+                      icono: Icons.calendar_today_outlined,
                     ),
                   ),
                 ),
@@ -313,8 +324,10 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
                     controller: _ponderacionController,
                     enabled: !_cargando,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Ponderacion (%)',
+                    decoration: decoracionCampoTareas(
+                      context,
+                      'Ponderacion (%)',
+                      icono: Icons.percent_outlined,
                     ),
                   ),
                 ),

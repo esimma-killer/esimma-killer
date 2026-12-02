@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/tarea_models.dart';
 import '../../../domain/exceptions/tareas_exception.dart';
+import 'tareas_visuals.dart';
 
 // Formulario de entrega de una tarea con confirmacion y hash de integridad
 class EntregaTareaForm extends StatefulWidget {
@@ -107,14 +108,18 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: _entrega == null
-            ? _construirFormulario(theme, isDark)
+            ? _construirFormulario(context, theme, isDark)
             : _construirConfirmacion(theme),
       ),
     );
   }
 
   // Formulario editable de URL y contenido
-  Widget _construirFormulario(ThemeData theme, bool isDark) {
+  Widget _construirFormulario(
+    BuildContext context,
+    ThemeData theme,
+    bool isDark,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,10 +160,11 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'URL del archivo (opcional)',
-            prefixIcon: Icon(Icons.link_outlined),
-            hintText: 'https://...',
+          decoration: decoracionCampoTareas(
+            context,
+            'URL del archivo (opcional)',
+            hint: 'https://...',
+            icono: Icons.link_outlined,
           ),
         ),
         const SizedBox(height: 12),
@@ -169,10 +175,12 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
           minLines: 4,
           maxLines: 6,
           textInputAction: TextInputAction.newline,
-          decoration: const InputDecoration(
-            labelText: 'Contenido o comentario',
-            alignLabelWithHint: true,
-            hintText: 'Escribe el contenido de tu entrega',
+          decoration: decoracionCampoTareas(
+            context,
+            'Contenido o comentario',
+            etiquetaArriba: true,
+            hint: 'Escribe el contenido de tu entrega',
+            icono: Icons.notes_outlined,
           ),
         ),
         if (_error.isNotEmpty) ...<Widget>[

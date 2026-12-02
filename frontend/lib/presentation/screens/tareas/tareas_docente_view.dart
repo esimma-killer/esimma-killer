@@ -296,16 +296,22 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
 
     switch (_seccion) {
       case SeccionDocenteTareas.publicar:
-        return PublicarTareaForm(
-          tareas: _tareas,
-          idCampus: widget.sesion.idCampus ?? 1,
-          onPublicar: (TareaDraft borrador) {
-            return widget.repository.crearTarea(
-              sesion: widget.sesion,
-              borrador: borrador,
-            );
-          },
-          onPublicada: _agregarTarea,
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: PublicarTareaForm(
+              tareas: _tareas,
+              idCampus: widget.sesion.idCampus ?? 1,
+              onPublicar: (TareaDraft borrador) {
+                return widget.repository.crearTarea(
+                  sesion: widget.sesion,
+                  borrador: borrador,
+                );
+              },
+              onPublicada: _agregarTarea,
+            ),
+          ),
         );
       case SeccionDocenteTareas.revisar:
         return _buildRevision(theme);

@@ -205,9 +205,11 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
           controller: _notaController,
           enabled: !_cargando,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Calificacion (0-10)',
-            hintText: 'Ej. 9.5',
+          decoration: decoracionCampoTareas(
+            context,
+            'Calificacion (0-10)',
+            hint: 'Ej. 9.5',
+            icono: Icons.grade_outlined,
           ),
         ),
         const SizedBox(height: 12),
@@ -217,9 +219,11 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
           enabled: !_cargando,
           minLines: 3,
           maxLines: 5,
-          decoration: const InputDecoration(
-            labelText: 'Retroalimentacion',
-            alignLabelWithHint: true,
+          decoration: decoracionCampoTareas(
+            context,
+            'Retroalimentacion',
+            etiquetaArriba: true,
+            icono: Icons.chat_outlined,
           ),
         ),
         if (_error.isNotEmpty) ...<Widget>[

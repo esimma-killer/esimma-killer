@@ -40,3 +40,38 @@ String formatearFechaTarea(DateTime fecha) {
   final String minuto = local.minute.toString().padLeft(2, '0');
   return '$dia/$mes/${local.year} $hora:$minuto';
 }
+
+// Genera campos planos consistentes con el login y el resto de la app
+InputDecoration decoracionCampoTareas(
+  BuildContext context,
+  String etiqueta, {
+  String? hint,
+  IconData? icono,
+  bool etiquetaArriba = false,
+}) {
+  final ThemeData theme = Theme.of(context);
+  final bool isDark = theme.brightness == Brightness.dark;
+  final Color borde = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+  final Color fondo = isDark
+      ? AppColors.darkSurfaceMuted
+      : AppColors.lightSurfaceMuted;
+
+  OutlineInputBorder bordeCon(Color color, {double width = 1}) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  return InputDecoration(
+    labelText: etiqueta,
+    hintText: hint,
+    alignLabelWithHint: etiquetaArriba,
+    prefixIcon: icono == null ? null : Icon(icono),
+    filled: true,
+    fillColor: fondo,
+    border: bordeCon(borde),
+    enabledBorder: bordeCon(borde),
+    focusedBorder: bordeCon(theme.colorScheme.primary, width: 1.5),
+  );
+}
