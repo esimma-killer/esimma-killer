@@ -654,6 +654,15 @@ void main() {
               200,
             );
           }
+          if (request.url.path.endsWith('/academico/inscripciones')) {
+            return http.Response(jsonEncode(<Object?>[]), 200);
+          }
+          if (request.url.path.endsWith('/informacion')) {
+            return http.Response(
+              jsonEncode(<String, Object?>{'avisos': <Object?>[]}),
+              200,
+            );
+          }
           return http.Response('Not found', 404);
         });
 
@@ -690,18 +699,26 @@ void main() {
         await tester.tap(find.text('E-SIIMA').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Materias sincronizadas: 2'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('summary-materias-value')))
+              .data,
+          '2',
+        );
         expect(find.byKey(const Key('offline-status-banner')), findsNothing);
 
         // 2. Corta la red y sincroniza: debe servir desde cache sin congelarse y mostrar banner offline
         servidorDisponible = false;
-        await tester.tap(find.byKey(const Key('session-sync-button')));
+        await tester.tap(find.byKey(const Key('dashboard-sync-button')));
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Materias sincronizadas: 2 (desde cache offline)'),
-          findsOneWidget,
+          tester
+              .widget<Text>(find.byKey(const Key('summary-materias-value')))
+              .data,
+          '2',
         );
+        expect(find.byKey(const Key('dashboard-cache-chip')), findsOneWidget);
         expect(find.byKey(const Key('offline-status-banner')), findsOneWidget);
         expect(
           find.text('Modo fuera de linea · Mostrando datos guardados en cache'),

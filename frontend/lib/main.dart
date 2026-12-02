@@ -10,6 +10,7 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/http_auth_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
 import 'domain/exceptions/api_exception.dart';
+import 'presentation/screens/dashboard_screen.dart';
 import 'presentation/screens/landing_page_screen.dart';
 import 'presentation/screens/login_screen.dart';
 import 'presentation/widgets/offline_status_banner.dart';
@@ -27,6 +28,7 @@ class EsimmaApp extends StatefulWidget {
   final AuthRepository? authRepository;
   final ApiClient? apiClient;
   final UsuarioSesion? sesionInicial;
+  final String? moduloInicial;
   final DateTime Function()? reloj;
 
   const EsimmaApp({
@@ -34,6 +36,7 @@ class EsimmaApp extends StatefulWidget {
     this.authRepository,
     this.apiClient,
     this.sesionInicial,
+    this.moduloInicial,
     this.reloj,
   });
 
@@ -85,6 +88,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     _apiClient.onErrorHttp = _mostrarAvisoErrorHttp;
 
     _sesion = widget.sesionInicial;
+    _moduloActivo = widget.moduloInicial;
     _cargandoInicial = widget.sesionInicial == null;
     if (_sesion != null) {
       _esProfesor = _sesion!.rolBackend != 'estudiante';
@@ -350,18 +354,19 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     }
 
     if (_moduloActivo != null) {
-      return SesionActivaDestinoScreen(
+      return DashboardScreen(
         sesion: _sesion!,
-        moduloSolicitado: _moduloActivo,
         apiPortalRepository: _apiPortalRepository,
+        modoOfflineListenable: _apiClient.modoOfflineNotifier,
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
+        onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
         onAbrirPortalPublico: () {
           setState(() {
             _moduloActivo = null;
           });
-          _actualizarTitulo();
+          _actualizarTitulo(vista: 'Inicio');
         },
       );
     }

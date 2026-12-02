@@ -12,22 +12,41 @@ El codigo fuente dentro de `lib/` se divide en cuatro capas limpias y sencillas:
 lib/
 ├── core/
 │   ├── constants/
-│   │   └── app_constants.dart      # Constantes globales y URL base de la API
+│   │   └── app_constants.dart            # Constantes globales y URL base de la API
+│   ├── network/
+│   │   └── api_client.dart               # Cliente HTTP JWT, refresh 401 y cache offline
+│   ├── services/
+│   │   ├── offline_cache_service.dart    # Respaldo local de respuestas GET (24h)
+│   │   └── session_storage.dart          # Persistencia segura de sesion y tema
 │   └── theme/
-│       ├── app_colors.dart         # Paleta institucional UAA sobria y plana
-│       └── app_theme.dart          # Configuracion de tema claro y oscuro
+│       ├── app_colors.dart               # Paleta institucional UAA sobria y plana
+│       └── app_theme.dart                # Configuracion de tema claro y oscuro
 ├── data/
 │   └── repositories/
-│       └── campus_repository.dart  # Repositorio de datos de campus (preparado para HTTP)
+│       ├── api_portal_repository.dart    # Modelos tipados (Materia/Inscripcion/Aviso) y consultas REST
+│       ├── http_auth_repository.dart     # Autenticacion real contra /api/v1/auth
+│       ├── mock_auth_repository.dart     # Repositorio mock para pruebas locales
+│       └── portal_repository.dart        # Datos de Landing Page y mapa interactivo
 ├── domain/
-│   └── entities/
-│       └── campus_info.dart        # Entidad de dominio para los nodos de campus
+│   ├── entities/
+│   │   └── usuario_sesion.dart           # Sesion autenticada con rol, campus y vigencia
+│   └── exceptions/
+│       ├── api_exception.dart            # Errores HTTP tipados (400, 401, 403, 404, 500+)
+│       └── auth_exception.dart           # Errores de autenticacion y MFA
 ├── presentation/
 │   ├── screens/
-│   │   └── home_placeholder_screen.dart # Pantalla base responsiva inicial
+│   │   ├── login_screen.dart             # Inicio de sesion unificado @edu.uaa.mx
+│   │   ├── landing_page_screen.dart      # Portal institucional LumenUAA y mapa
+│   │   ├── dashboard_screen.dart         # Shell autenticado (Inicio, Cursos, Perfil)
+│   │   └── course_detail_screen.dart     # Detalle academico y participantes de materia
 │   └── widgets/
-│       └── campus_status_card.dart      # Tarjeta plana de estado de campus
-└── main.dart                       # Punto de entrada de la aplicacion
+│       ├── course_card.dart              # Tarjeta plana de materia con barra de cupo
+│       ├── course_participants_list.dart # Participantes sin datos sensibles (CURP/correo)
+│       ├── dashboard_summary_card.dart   # Tarjeta plana de metrica real del dashboard
+│       ├── empty_state_card.dart         # Estado vacio/error con una sola accion
+│       ├── offline_status_banner.dart    # Banner plano de conectividad fuera de linea
+│       └── section_loading_placeholder.dart # Marcador plano de carga inicial
+└── main.dart                             # Punto de entrada de la aplicacion
 ```
 
 ---
@@ -154,4 +173,35 @@ Desde `backend/`:
 
 ```bash
 uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+---
+
+## 8. Dashboard Institucional y Modulo de Cursos - Aula Virtual (Issue #28)
+
+Al iniciar sesion y pulsar el boton **AULA VIRTUAL** (o **E-SIIMA**) en el encabezado de la Landing Page, el usuario accede al shell autenticado `DashboardScreen`, conectado directamente a la API REST (`/api/v1/academico/materias`, `/api/v1/academico/inscripciones` y `/api/v1/informacion`) con respaldo automatico en cache offline.
+
+### Secciones autenticadas
+
+1. **Inicio:** banner institucional del campus por rol, 4 metricas reales (materias disponibles, inscripciones activas, sede universitaria y creditos ofertados), avisos y comunicados arriba y tarjetas de cursos del campus directamente en Inicio. Incluye ademas un desplegable **Calendario** en la barra lateral (o hoja modal en tablet/movil) con el calendario mensual y las fechas clave de `/api/v1/informacion`. No muestra indicadores simulados de tareas o promedios (corresponden al issue `#29`).
+2. **Cursos:** listado responsivo de materias del campus con busqueda local por clave o nombre, filtros simples (`Todas`, `Con cupo`, `Mi campus`), `RefreshIndicator` (pull-to-refresh), indicador `Datos en cache` cuando la respuesta proviene del respaldo offline y estado vacio con accion `Limpiar filtros`.
+3. **Detalle de materia y participantes (`CourseDetailScreen`):** vista en 1 columna (movil/tablet) o 2 columnas (escritorio) con metadatos completos (`clave`, `creditos`, `periodo_semestral`, `campus_nombre`, `cupo_actual`, `cupo_maximo`, `lugares_disponibles`, `prerrequisitos`), listado de companeros agrupado por `materia_clave` y campus mostrando exclusivamente nombre y matricula (nunca CURP ni correo, marcando al usuario actual con `Tu`), y estado explicito para el docente mientras el contrato actual no incluya ese campo.
+4. **Perfil:** resumen de cuenta (`correo`, `rol`, `campus`, `shard`, vigencia de sesion) y boton unico de `Cerrar sesion` con confirmacion que limpia tokens y cache local. El interruptor unico de modo claro/oscuro y el boton `Portal UAA` para regresar a la pagina principal viven en el encabezado institucional para estar siempre accesibles desde cualquier seccion.
+
+### Breakpoints responsivos del shell
+
+| Ancho de pantalla | Navegacion | Disposicion de contenido |
+|---|---|---|
+| `< 700 px` | Barra inferior (`NavigationBar`) con 3 destinos | 1 columna, margen horizontal 16 px |
+| `700 - 1023 px` | Rail lateral compacto (`NavigationRail`) | 2 columnas, margen horizontal 24 px |
+| `1024 - 1599 px` | Sidebar lateral fijo (240 px) | 3 columnas fluidas, margen horizontal 28 px |
+| `>= 1600 px` | Sidebar lateral fijo (248 px) + contenido centrado | Ancho maximo 1520 px, 3 columnas amplias |
+
+### Pruebas automatizadas del modulo
+
+```bash
+flutter analyze
+flutter test test/course_models_test.dart test/dashboard_screen_test.dart
+flutter test
+flutter build web --release --no-web-resources-cdn
 ```
