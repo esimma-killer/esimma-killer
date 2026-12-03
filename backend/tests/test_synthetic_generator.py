@@ -79,5 +79,37 @@ def test_exportacion_csv_json_y_sql_con_context_managers(tmp_path: Path) -> None
     ruta_sql = generador.exportar_sql(dataset, tmp_path / "sql" / "seed.sql", limite_por_tabla=5)
     assert ruta_sql.exists()
     contenido_sql = ruta_sql.read_text(encoding="utf-8")
+    assert "INSERT INTO campus" in contenido_sql
+    assert "INSERT INTO profesores_publico" in contenido_sql
     assert "INSERT INTO alumnos" in contenido_sql
     assert "COMMIT;" in contenido_sql
+
+
+def test_generador_casos_borde_profesores_impares_y_conteos_cero() -> None:
+    """Verifica coherencia de campus con conteo impar de docentes y sin ZeroDivisionError."""
+    generador = SyntheticDataGenerator(seed=11)
+    ds_impar, _ = generador.generar_dataset(
+        num_profesores=5,
+        num_materias=10,
+        num_alumnos=10,
+        num_inscripciones=10,
+        num_entregas=10,
+        num_pagos=10,
+    )
+    campus_doc = {p["numero_empleado"]: p["id_campus"] for p in ds_impar["profesores"]}
+    for mat in ds_impar["materias"]:
+        assert campus_doc[mat["docente_empleado"]] == mat["id_campus"]
+    for ent in ds_impar["entregas"]:
+        assert ent["departamento"]
+        assert ent["docente_empleado"].startswith("DOC-")
+
+    ds_cero, res_cero = generador.generar_dataset(
+        num_profesores=0,
+        num_materias=0,
+        num_alumnos=0,
+        num_inscripciones=0,
+        num_entregas=0,
+        num_pagos=0,
+    )
+    assert res_cero.total_registros == 0
+    assert ds_cero["alumnos"] == []

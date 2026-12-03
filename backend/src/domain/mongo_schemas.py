@@ -244,6 +244,19 @@ class MongoCollectionValidator:
                     ),
                     campo=campo,
                 )
+            if "maxLength" in regla and isinstance(valor, str) and len(valor) > regla["maxLength"]:
+                raise ValidacionDominioError(
+                    mensaje=(
+                        f"El campo '{campo}' excede la longitud maxima de "
+                        f"{regla['maxLength']} caracteres."
+                    ),
+                    campo=campo,
+                )
+            if bson_type == "string" and campo in requeridos and not valor.strip():
+                raise ValidacionDominioError(
+                    mensaje=f"El campo obligatorio '{campo}' no puede estar vacio.",
+                    campo=campo,
+                )
 
         return dict(documento)
 

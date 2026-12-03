@@ -1,6 +1,11 @@
 """Punto de entrada principal de la API REST E-SIIMA Killer (FastAPI)."""
 
-from fastapi import FastAPI, Request, status
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+
+from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -13,8 +18,17 @@ from src.api.routers import (
 )
 from src.api.routers.analitica import router as analitica_router
 from src.core.config import get_settings
+from src.core.database_mongo import get_mongo_db
 from src.domain.exceptions import DominioError, RecursoNoEncontradoError
 from src.security.rate_limit import LoginRateLimiter
+
+TELEMETRIA_RUTAS_EXCLUIDAS: tuple[str, ...] = (
+    "/api/v1/health",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+    "/favicon.ico",
+)
 
 OPENAPI_TAGS = [
     {
@@ -36,6 +50,12 @@ OPENAPI_TAGS = [
     {
         "name": "Autenticacion JWT",
         "description": "Inicio de sesion, renovacion de tokens y perfil autenticado.",
+    },
+    {
+        "name": "Analitica MongoDB y Graficas",
+        "description": (
+            "Pipelines de agregacion en MongoDB, eventos asincronos y graficas Matplotlib."
+        ),
     },
 ]
 
@@ -66,6 +86,51 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def telemetria_mongo_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        """Registra telemetria HTTP en tiempo real hacia MongoDB sin bloquear la respuesta."""
+        inicio = time.perf_counter()
+        response = await call_next(request)
+        ruta = request.url.path
+        metodo = request.method.upper()
+        if (
+            metodo in {"GET", "POST", "PUT", "PATCH", "DELETE"}
+            and not any(ruta.startswith(excluida) for excluida in TELEMETRIA_RUTAS_EXCLUIDAS)
+            and ruta != "/"
+        ):
+            latencia_ms = round((time.perf_counter() - inicio) * 1000.0, 2)
+            campus_header = request.headers.get("x-campus-id", "").strip()
+            id_campus = int(campus_header) if campus_header in {"1", "2"} else 1
+            ua = request.headers.get("user-agent", "").lower()
+            if "android" in ua or "iphone" in ua or "mobile" in ua:
+                plataforma = "mobile"
+            elif "dart/" in ua and "flutter" in ua:
+                plataforma = "desktop"
+            else:
+                plataforma = "web"
+            ahora = datetime.now(UTC)
+            get_mongo_db().emitir_telemetria_no_bloqueante(
+                {
+                    "id_sesion": f"REQ-{uuid.uuid4().hex[:12].upper()}",
+                    "id_usuario": "AUTENTICADO"
+                    if request.headers.get("authorization")
+                    else "ANONIMO",
+                    "rol": "estudiante" if request.headers.get("authorization") else "visitante",
+                    "id_campus": id_campus,
+                    "endpoint": ruta,
+                    "metodo_http": metodo,
+                    "status_code": int(response.status_code),
+                    "latencia_ms": latencia_ms,
+                    "plataforma_cliente": plataforma,
+                    "franja_horaria": ahora.hour,
+                    "timestamp": ahora.isoformat(),
+                }
+            )
+        return response
 
     @application.exception_handler(RecursoNoEncontradoError)
     async def recurso_no_encontrado_handler(

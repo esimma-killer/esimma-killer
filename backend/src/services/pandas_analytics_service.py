@@ -300,25 +300,43 @@ class PandasAnalyticsService:
             "calificaciones_atipicas_ajustadas": met_ent["calificaciones_atipicas_ajustadas"],
         }
 
-        alumnos_por_campus = {
-            str(k): int(v) for k, v in df_alumnos["id_campus"].value_counts().sort_index().items()
-        }
-        materias_por_campus = {
-            str(k): int(v) for k, v in df_materias["id_campus"].value_counts().sort_index().items()
-        }
-        promedio_general = round(float(df_entregas["calificacion"].mean()), 2)
-        promedios_por_campus = {
-            str(k): round(float(v), 2)
-            for k, v in df_entregas.groupby("id_campus")["calificacion"].mean().items()
-        }
-
-        total_entregas = max(1, len(df_entregas))
-        entregas_a_tiempo = int((df_entregas["estado_entrega"] == "A_TIEMPO").sum())
-        tasa_puntualidad = round((entregas_a_tiempo / total_entregas) * 100.0, 2)
-        tasa_aprobacion = round(
-            float((df_entregas["calificacion"] >= 6.0).mean() * 100.0),
-            2,
+        alumnos_por_campus = (
+            {str(k): int(v) for k, v in df_alumnos["id_campus"].value_counts().sort_index().items()}
+            if "id_campus" in df_alumnos.columns and len(df_alumnos) > 0
+            else {}
         )
+        materias_por_campus = (
+            {
+                str(k): int(v)
+                for k, v in df_materias["id_campus"].value_counts().sort_index().items()
+            }
+            if "id_campus" in df_materias.columns and len(df_materias) > 0
+            else {}
+        )
+        if len(df_entregas) > 0:
+            promedio_raw = df_entregas["calificacion"].mean()
+            promedio_general = 0.0 if pd.isna(promedio_raw) else round(float(promedio_raw), 2)
+            promedios_por_campus = (
+                {
+                    str(k): (0.0 if pd.isna(v) else round(float(v), 2))
+                    for k, v in df_entregas.groupby("id_campus")["calificacion"].mean().items()
+                }
+                if "id_campus" in df_entregas.columns
+                else {}
+            )
+            entregas_a_tiempo = (
+                int((df_entregas["estado_entrega"] == "A_TIEMPO").sum())
+                if "estado_entrega" in df_entregas.columns
+                else 0
+            )
+            tasa_puntualidad = round((entregas_a_tiempo / len(df_entregas)) * 100.0, 2)
+            aprob_raw = (df_entregas["calificacion"] >= 6.0).mean() * 100.0
+            tasa_aprobacion = 0.0 if pd.isna(aprob_raw) else round(float(aprob_raw), 2)
+        else:
+            promedio_general = 0.0
+            promedios_por_campus = {}
+            tasa_puntualidad = 0.0
+            tasa_aprobacion = 0.0
 
         distribucion_carreras: dict[str, int] = {}
         if "carrera" in df_alumnos.columns:

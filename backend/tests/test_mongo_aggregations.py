@@ -2,7 +2,11 @@
 
 import pytest
 from fastapi import BackgroundTasks
-from src.core.database_mongo import get_mongo_db, reset_mongo_db_for_testing
+from src.core.database_mongo import (
+    MongoAsyncClientAdapter,
+    get_mongo_db,
+    reset_mongo_db_for_testing,
+)
 from src.domain.exceptions import ValidacionDominioError
 from src.services.mongo_aggregation_service import MongoAggregationService
 
@@ -107,3 +111,37 @@ def test_ejecucion_agregaciones_puntualidad_carga_trafico_e_incidencias() -> Non
 
     with pytest.raises(ValidacionDominioError, match="id_campus"):
         servicio.consolidar_metricas_operativas(id_campus=3)
+
+
+def test_blindaje_mongo_fechas_unicidad_y_fallback_honesto() -> None:
+    """Verifica coherencia de fechas tardias, indice unico, docente y estado degraded."""
+    db_degraded = MongoAsyncClientAdapter(
+        mongo_uri="mongodb://127.0.0.1:1/esimma_inexistente",
+        cargar_semilla=True,
+        usar_mongodb_real=True,
+    )
+    try:
+        estado = db_degraded.estado_conexion()
+        assert estado["status"] == "degraded_fallback"
+        assert estado["mongodb_real_conectado"] is False
+
+        # Toda entrega marcada TARDIA debe tener fecha_entrega estrictamente mayor a fecha_limite
+        tardias = [
+            d
+            for d in db_degraded.obtener_documentos("eventos_entregas")
+            if d["estado_entrega"] == "TARDIA"
+        ]
+        assert len(tardias) > 0
+        assert all(d["fecha_entrega"] > d["fecha_limite"] for d in tardias)
+
+        # Indice unico (alumno_matricula, id_tarea) rechazado en insercion duplicada
+        duplicado = dict(tardias[0], id_entrega="ENT-DUPLICADO-TEST")
+        with pytest.raises(ValidacionDominioError, match="duplicada"):
+            db_degraded.insertar_documento("eventos_entregas", duplicado)
+
+        # Carga academica incluye docente_empleado y tareas_asignadas
+        carga = MongoAggregationService(db_degraded).calcular_carga_academica_por_materia()
+        assert carga[0]["docente_empleado"].startswith("DOC-")
+        assert carga[0]["tareas_asignadas"] >= 1
+    finally:
+        db_degraded.cerrar()

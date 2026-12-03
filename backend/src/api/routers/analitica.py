@@ -111,6 +111,10 @@ def obtener_grafica_analitica(
         int | None,
         Query(ge=1, le=2, description="Filtrar grafica por id_campus (1=Central, 2=Sur)"),
     ] = None,
+    descargar: Annotated[
+        bool,
+        Query(description="Si es true, agrega Content-Disposition para descarga directa"),
+    ] = False,
 ) -> Response:
     """Devuelve la imagen generada (SVG/PNG) o el contrato JSON con las series de la grafica."""
     resultado = report_service.generar_grafica(
@@ -120,9 +124,21 @@ def obtener_grafica_analitica(
     )
     media_type = str(resultado["media_type"])
     contenido = resultado["content"]
+    tipo_normalizado = str(resultado["metadata"]["tipo"])
+    ext_map = {
+        "image/svg+xml": "svg",
+        "image/png": "png",
+        "application/json": "json",
+    }
+    ext = ext_map.get(media_type, "bin")
+    headers = (
+        {"Content-Disposition": f'attachment; filename="grafica_{tipo_normalizado}.{ext}"'}
+        if descargar
+        else None
+    )
 
     if media_type == "application/json":
-        return JSONResponse(content=contenido)
+        return JSONResponse(content=contenido, headers=headers)
     if isinstance(contenido, bytes):
-        return Response(content=contenido, media_type=media_type)
-    return Response(content=str(contenido), media_type=media_type)
+        return Response(content=contenido, media_type=media_type, headers=headers)
+    return Response(content=str(contenido), media_type=media_type, headers=headers)

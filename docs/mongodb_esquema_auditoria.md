@@ -1,8 +1,10 @@
 # Diseño del Esquema Documental NoSQL en MongoDB para Auditoría y Telemetría (Issue #20)
 
 **Proyecto Integrador:** E-SIIMA Killer (E-SIIMA 3) — UAA  
-**Responsable:** Gael Emiliano Nefarole López (`@Gael1435`)  
+**Responsable:** Gael Emiliano Nafarrate López (`@Gael1435`)  
 **Base de Datos Analítica:** `esimma_analytics` (MongoDB 7.0+)
+
+> **Mapeo respecto al roadmap inicial de EPIC #4:** Los nombres conceptuales iniciales `logs_actividad` y `metricas_tareas` se formalizaron en tres colecciones especializadas con validación `$jsonSchema` estricta: `logs_auditoria` y `telemetria_accesos` (telemetría HTTP en tiempo real y auditoría) y `eventos_entregas` (métricas de tareas, puntualidad y carga por asignatura/docente).
 
 ---
 
