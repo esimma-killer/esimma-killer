@@ -224,11 +224,21 @@ La seccion **Tareas** del dashboard ya esta integrada y cambia de vista segun el
 **Aula Virtual usa datos mock locales, no datos reales ni persistencia del backend.**
 
 - El repositorio `MockTareasRepository` genera tareas, entregas y calificaciones sinteticas.
-- `EsimmaApp` conserva una sola instancia del mock durante la ejecucion, por lo que el flujo docente -> alumno funciona al cerrar e iniciar sesion sin reiniciar la aplicacion.
-- Los datos se reinician al reiniciar la aplicacion; no existe persistencia real del backend.
+- `EsimmaApp` conserva una sola instancia del mock durante la ejecucion, por lo que el flujo docente -> alumno funciona al cerrar e iniciar sesion en la misma pestaña o ventana, sin recargar.
+- Recargar la pagina, abrir otra pestaña o reiniciar la aplicacion crea un mock nuevo y borra las tareas publicadas.
 - El hash mostrado por el mock es demostrativo; no sustituye el SHA-256 real de `POST /api/v1/academico/entregas`.
 - El backend actual solo expone `POST /api/v1/academico/entregas`; no existen aun los endpoints de lectura de tareas y calificaciones.
 - Para persistencia definitiva entre dispositivos o reinicios hace falta implementar el backend de tareas y calificaciones.
+
+### Limitaciones funcionales conocidas
+
+- La vista de revision docente muestra los metadatos de la entrega, pero aun no la URL, el texto ni el hash.
+- La calificacion del mock se guarda en la tarea, no por entrega ni por alumno.
+- La pestaña Calificaciones del docente es una vista de apoyo del alumno de demostracion, no un resumen del grupo.
+- El formulario de publicacion toma las materias de las tareas existentes y no de la carga academica real.
+- No hay carga de archivos ni envio de texto sin URL compatible con el endpoint real.
+
+Estas limitaciones son las que deben considerarse al probar la demo y al planear la integracion con el backend.
 
 ### Pruebas del modulo
 
@@ -237,6 +247,9 @@ flutter test test/tarea_models_test.dart
 flutter test test/mock_tareas_repository_test.dart
 flutter test test/tareas_alumno_view_test.dart
 flutter test test/tareas_docente_view_test.dart
+flutter test test/tareas_shared_mock_test.dart
+flutter test test/siima_placeholder_screen_test.dart
+flutter test test/siima_routing_test.dart
 flutter test
 ```
 
