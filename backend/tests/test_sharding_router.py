@@ -124,3 +124,63 @@ def test_peticion_concurrente_no_cruza_las_conexiones_de_campus(
         resultados = list(executor.map(consultar, campus_solicitados))
 
     assert resultados == [(campus, campus) for campus in campus_solicitados]
+
+def test_sharded_postgres_pools_abre_y_reutiliza_cada_shard(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.core import sharding as sharding_module
+
+    class FakePool:
+        def __init__(self, conninfo: str, min_size: int, max_size: int, open: bool) -> None:
+            self.conninfo = conninfo
+            self.open_calls = 0
+            self.close_calls = 0
+            self.connection_calls = 0
+
+        def open(self, wait: bool) -> None:
+            assert wait is False
+            self.open_calls += 1
+
+        @contextmanager
+        def connection(self) -> Iterator[object]:
+            self.connection_calls += 1
+            yield SimpleNamespace(conninfo=self.conninfo)
+
+        def close(self) -> None:
+            self.close_calls += 1
+
+    monkeypatch.setattr(sharding_module, "ConnectionPool", FakePool)
+
+    settings = Settings(
+        shard_central_dsn="postgresql://central",
+        shard_sur_dsn="postgresql://sur",
+    )
+    pools = sharding_module.ShardedPostgresPools(settings, max_size=4)
+
+    with pools.connection(1) as central:
+        assert central.conninfo == "postgresql://central"
+    with pools.connection(1) as central_reutilizada:
+        assert central_reutilizada.conninfo == "postgresql://central"
+    with pools.connection(2) as sur:
+        assert sur.conninfo == "postgresql://sur"
+
+    central_pool = pools._pools[1]
+    sur_pool = pools._pools[2]
+    assert central_pool.open_calls == 1
+    assert sur_pool.open_calls == 1
+    assert central_pool.connection_calls == 2
+    assert sur_pool.connection_calls == 1
+
+    pools.close()
+    assert central_pool.close_calls == 1
+    assert sur_pool.close_calls == 1
+
+
+def test_sharded_postgres_pools_rechaza_campus_y_sin_pool() -> None:
+    from src.core.sharding import ShardedPostgresPools
+
+    pools = ShardedPostgresPools(Settings())
+
+    with pytest.raises(ValueError, match="id_campus debe ser 1"):
+        with pools.connection(99):
+            pass
+
+    pools.close()
