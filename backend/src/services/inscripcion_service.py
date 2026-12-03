@@ -1,6 +1,7 @@
 """Servicio de gestion academica e inscripciones con manejo try-except-else-finally."""
 
 from datetime import UTC, datetime, timedelta
+from threading import RLock
 from typing import Any
 
 from src.domain.academico import Calificacion, Entrega, Inscripcion, Materia, Tarea
@@ -18,6 +19,7 @@ class InscripcionService:
     """Coordina reglas de negocio para alumnos, materias, inscripciones, tareas y calificaciones."""
 
     def __init__(self, cargar_semilla: bool = True) -> None:
+        self._lock = RLock()
         self._alumnos: dict[str, Alumno] = {}
         self._materias: dict[str, Materia] = {}
         self._inscripciones: dict[str, Inscripcion] = {}
@@ -125,72 +127,83 @@ class InscripcionService:
     @property
     def logs_actividad(self) -> list[dict[str, Any]]:
         """Devuelve la bitacora de eventos con formato de la coleccion logs_actividad (MongoDB)."""
-        return list(self._logs_actividad)
+        with self._lock:
+            return list(self._logs_actividad)
 
     def registrar_alumno(self, alumno: Alumno) -> Alumno:
         """Registra un nuevo alumno validando unicidad de matricula."""
-        if alumno.matricula in self._alumnos:
-            raise ValidacionDominioError(
-                mensaje=f"El alumno con matricula '{alumno.matricula}' ya se encuentra registrado.",
-                campo="matricula",
-            )
-        self._alumnos[alumno.matricula] = alumno
-        return alumno
+        with self._lock:
+            if alumno.matricula in self._alumnos:
+                raise ValidacionDominioError(
+                    mensaje=(
+                        f"El alumno con matricula '{alumno.matricula}' ya se encuentra registrado."
+                    ),
+                    campo="matricula",
+                )
+            self._alumnos[alumno.matricula] = alumno
+            return alumno
 
     def obtener_alumno(self, matricula: str) -> Alumno:
         """Busca un alumno por su matricula o lanza RecursoNoEncontradoError."""
         clave = matricula.strip().upper()
-        alumno = self._alumnos.get(clave)
+        with self._lock:
+            alumno = self._alumnos.get(clave)
         if not alumno:
             raise RecursoNoEncontradoError(recurso="Alumno", identificador=clave)
         return alumno
 
     def listar_alumnos(self, id_campus: int | None = None) -> list[Alumno]:
         """Lista los alumnos registrados, opcionalmente filtrados por Shard Key id_campus."""
-        alumnos = list(self._alumnos.values())
+        with self._lock:
+            alumnos = list(self._alumnos.values())
         if id_campus is not None:
             return [a for a in alumnos if int(a.id_campus) == int(id_campus)]
         return alumnos
 
     def registrar_materia(self, materia: Materia) -> Materia:
         """Registra una nueva materia validando unicidad de clave."""
-        if materia.clave in self._materias:
-            raise ValidacionDominioError(
-                mensaje=f"La materia con clave '{materia.clave}' ya existe.",
-                campo="clave",
-            )
-        self._materias[materia.clave] = materia
-        return materia
+        with self._lock:
+            if materia.clave in self._materias:
+                raise ValidacionDominioError(
+                    mensaje=f"La materia con clave '{materia.clave}' ya existe.",
+                    campo="clave",
+                )
+            self._materias[materia.clave] = materia
+            return materia
 
     def obtener_materia(self, clave: str) -> Materia:
         """Obtiene una materia por su clave o lanza RecursoNoEncontradoError."""
         codigo = clave.strip().upper()
-        materia = self._materias.get(codigo)
+        with self._lock:
+            materia = self._materias.get(codigo)
         if not materia:
             raise RecursoNoEncontradoError(recurso="Materia", identificador=codigo)
         return materia
 
     def listar_materias(self, id_campus: int | None = None) -> list[Materia]:
         """Lista las materias ofertadas, opcionalmente filtradas por id_campus."""
-        materias = list(self._materias.values())
+        with self._lock:
+            materias = list(self._materias.values())
         if id_campus is not None:
             return [m for m in materias if int(m.id_campus) == int(id_campus)]
         return materias
 
     def registrar_calificacion(self, calificacion: Calificacion) -> Calificacion:
         """Registra una calificacion previa o final de un alumno."""
-        self.obtener_alumno(calificacion.alumno_matricula)
-        self._calificaciones.append(calificacion)
-        return calificacion
+        with self._lock:
+            self.obtener_alumno(calificacion.alumno_matricula)
+            self._calificaciones.append(calificacion)
+            return calificacion
 
     def obtener_materias_aprobadas(self, alumno_matricula: str) -> set[str]:
         """Devuelve el conjunto de claves de materias aprobadas por un alumno."""
         mat = alumno_matricula.strip().upper()
-        return {
-            c.materia_clave
-            for c in self._calificaciones
-            if c.alumno_matricula == mat and c.esta_aprobada
-        }
+        with self._lock:
+            return {
+                c.materia_clave
+                for c in self._calificaciones
+                if c.alumno_matricula == mat and c.esta_aprobada
+            }
 
     def inscribir_alumno(
         self,
@@ -200,7 +213,25 @@ class InscripcionService:
         periodo: str = "2026-2",
         ip_origen: str = "127.0.0.1",
     ) -> dict[str, Any]:
-        """Procesa una inscripcion usando la estructura completa try-except-else-finally."""
+        """Procesa una inscripcion atomica con lock y estructura try-except-else-finally."""
+        with self._lock:
+            return self._inscribir_alumno_atomico(
+                folio=folio,
+                alumno_matricula=alumno_matricula,
+                materia_clave=materia_clave,
+                periodo=periodo,
+                ip_origen=ip_origen,
+            )
+
+    def _inscribir_alumno_atomico(
+        self,
+        folio: str,
+        alumno_matricula: str,
+        materia_clave: str,
+        periodo: str = "2026-2",
+        ip_origen: str = "127.0.0.1",
+    ) -> dict[str, Any]:
+        """Ejecuta validaciones y actualizacion de cupo de forma serializada bajo lock."""
         llave_operacion = f"{alumno_matricula.strip().upper()}:{materia_clave.strip().upper()}"
         self._operaciones_en_curso.add(llave_operacion)
         resultado_auditoria = "ERROR"
@@ -341,34 +372,36 @@ class InscripcionService:
         contenido_texto: str = "entrega_sintetica_uaa",
     ) -> dict[str, Any]:
         """Registra la entrega de una tarea calculando su hash SHA-256 y puntualidad."""
-        alumno = self.obtener_alumno(alumno_matricula)
-        codigo_tarea = id_tarea.strip().upper()
-        tarea = self._tareas.get(codigo_tarea)
-        if not tarea:
-            raise RecursoNoEncontradoError(recurso="Tarea", identificador=codigo_tarea)
+        with self._lock:
+            alumno = self.obtener_alumno(alumno_matricula)
+            codigo_tarea = id_tarea.strip().upper()
+            tarea = self._tareas.get(codigo_tarea)
+            if not tarea:
+                raise RecursoNoEncontradoError(recurso="Tarea", identificador=codigo_tarea)
 
-        entrega = Entrega(
-            id_entrega=id_entrega,
-            tarea=tarea,
-            alumno_matricula=alumno.matricula,
-            archivo_url=archivo_url,
-            contenido_bytes=contenido_texto.encode("utf-8"),
-        )
-        self._entregas[entrega.id_entrega] = entrega
-        self._logs_actividad.append(
-            {
-                "id_usuario": alumno.matricula,
-                "rol": RolSistema.ESTUDIANTE.value,
-                "campus": int(alumno.id_campus),
-                "accion": "subir_entrega_tarea",
-                "ip_origen": "127.0.0.1",
-                "timestamp": datetime.now(UTC).isoformat(),
-                "resultado": "EXITO",
-                "detalle": f"Entrega {entrega.id_entrega} ({entrega.estado_entrega.value})",
-            }
-        )
-        return entrega.to_dict()
+            entrega = Entrega(
+                id_entrega=id_entrega,
+                tarea=tarea,
+                alumno_matricula=alumno.matricula,
+                archivo_url=archivo_url,
+                contenido_bytes=contenido_texto.encode("utf-8"),
+            )
+            self._entregas[entrega.id_entrega] = entrega
+            self._logs_actividad.append(
+                {
+                    "id_usuario": alumno.matricula,
+                    "rol": RolSistema.ESTUDIANTE.value,
+                    "campus": int(alumno.id_campus),
+                    "accion": "subir_entrega_tarea",
+                    "ip_origen": "127.0.0.1",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "resultado": "EXITO",
+                    "detalle": f"Entrega {entrega.id_entrega} ({entrega.estado_entrega.value})",
+                }
+            )
+            return entrega.to_dict()
 
     def listar_inscripciones(self) -> list[dict[str, Any]]:
         """Devuelve todas las inscripciones confirmadas o registradas."""
-        return [ins.to_dict() for ins in self._inscripciones.values()]
+        with self._lock:
+            return [ins.to_dict() for ins in self._inscripciones.values()]
