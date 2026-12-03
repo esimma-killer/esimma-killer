@@ -29,6 +29,7 @@ class ReporteSeguridadDevOps:
     protocolos_tls_seguros: bool
     hsts_y_rate_limit_activos: bool
     postgres_ssl_habilitado: bool
+    mongodb_tls_habilitado: bool
     redes_internas_aisladas: list[str]
     servicios_con_healthcheck: list[str]
     tunel_wireguard_configurado: bool
@@ -42,6 +43,7 @@ class ReporteSeguridadDevOps:
             and self.protocolos_tls_seguros
             and self.hsts_y_rate_limit_activos
             and self.postgres_ssl_habilitado
+            and self.mongodb_tls_habilitado
             and len(self.redes_internas_aisladas) == len(REDES_INTERNAS_AISLADAS)
             and len(self.servicios_con_healthcheck) == len(SERVICIOS_DISTRIBUIDOS_REQUERIDOS)
             and self.tunel_wireguard_configurado
@@ -56,6 +58,7 @@ class ReporteSeguridadDevOps:
             "protocolos_tls_seguros": self.protocolos_tls_seguros,
             "hsts_y_rate_limit_activos": self.hsts_y_rate_limit_activos,
             "postgres_ssl_habilitado": self.postgres_ssl_habilitado,
+            "mongodb_tls_habilitado": self.mongodb_tls_habilitado,
             "redes_internas_aisladas": self.redes_internas_aisladas,
             "servicios_con_healthcheck": self.servicios_con_healthcheck,
             "tunel_wireguard_configurado": self.tunel_wireguard_configurado,
@@ -76,6 +79,39 @@ class DistributedTopologyValidator:
             raise RecursoNoEncontradoError(recurso="ArchivoDevOps", identificador=ruta_relativa)
         return ruta.read_text(encoding="utf-8")
 
+    @staticmethod
+    def _extraer_bloques_yaml(contenido: str, seccion: str) -> dict[str, str]:
+        """Extrae cada bloque de nivel 2 (indentacion 2 espacios) bajo una seccion raiz YAML."""
+        bloques: dict[str, list[str]] = {}
+        en_seccion = False
+        clave_actual: str | None = None
+
+        for linea in contenido.splitlines():
+            sin_comentarios = linea.rstrip()
+            if not sin_comentarios or sin_comentarios.lstrip().startswith("#"):
+                continue
+
+            indent = len(linea) - len(linea.lstrip(" "))
+            if indent == 0:
+                if sin_comentarios.strip() == f"{seccion}:":
+                    en_seccion = True
+                    clave_actual = None
+                else:
+                    en_seccion = False
+                    clave_actual = None
+                continue
+
+            if not en_seccion:
+                continue
+
+            if indent == 2 and sin_comentarios.strip().endswith(":"):
+                clave_actual = sin_comentarios.strip()[:-1]
+                bloques[clave_actual] = []
+            elif clave_actual is not None and indent > 2:
+                bloques[clave_actual].append(sin_comentarios)
+
+        return {k: "\n".join(v) for k, v in bloques.items()}
+
     def auditar_nginx_tls(self) -> dict[str, bool]:
         """Verifica TLS 1.2/1.3, redireccion HTTPS 301, HSTS, rate limiting y headers."""
         contenido = self._leer_archivo_requerido("devops/nginx/nginx.conf")
@@ -94,39 +130,58 @@ class DistributedTopologyValidator:
         }
 
     def auditar_docker_compose_distribuido(self) -> dict[str, Any]:
-        """Verifica aislamiento de redes, ssl=on en PostgreSQL y healthcheck en los 5 servicios."""
+        """Verifica por bloque aislamiento de redes, SSL/TLS en PG+Mongo y healthchecks."""
         contenido = self._leer_archivo_requerido("docker-compose.distributed.yml")
+        servicios = self._extraer_bloques_yaml(contenido, "services")
+        redes = self._extraer_bloques_yaml(contenido, "networks")
 
-        servicios_detectados = [
-            srv for srv in SERVICIOS_DISTRIBUIDOS_REQUERIDOS if f"  {srv}:" in contenido
+        servicios_con_healthcheck = [
+            srv
+            for srv in SERVICIOS_DISTRIBUIDOS_REQUERIDOS
+            if srv in servicios and "healthcheck:" in servicios[srv]
+        ]
+        servicios_con_restart = [
+            srv
+            for srv in SERVICIOS_DISTRIBUIDOS_REQUERIDOS
+            if srv in servicios and "restart: unless-stopped" in servicios[srv]
         ]
         redes_aisladas = [
             red
             for red in REDES_INTERNAS_AISLADAS
-            if f"  {red}:" in contenido and "internal: true" in contenido
+            if red in redes and "internal: true" in redes[red]
         ]
 
-        # Contar bloques de healthcheck y directivas ssl=on en nodos PostgreSQL
-        total_healthchecks = contenido.count("healthcheck:")
-        ssl_postgres_count = contenido.count("ssl=on")
-        sslmode_require = contenido.count("sslmode=require")
-
-        if total_healthchecks < len(SERVICIOS_DISTRIBUIDOS_REQUERIDOS):
+        if len(servicios_con_healthcheck) < len(SERVICIOS_DISTRIBUIDOS_REQUERIDOS):
             raise ValidacionDominioError(
                 mensaje="Todos los contenedores distribuidos deben declarar un healthcheck.",
                 campo="healthcheck",
             )
 
+        pg_central = servicios.get("postgres-central", "")
+        pg_sur = servicios.get("postgres-sur-remoto", "")
+        api_srv = servicios.get("api", "")
+        mongo_srv = servicios.get("mongodb", "")
+
+        postgres_ssl_habilitado = (
+            "ssl=on" in pg_central and "ssl=on" in pg_sur and api_srv.count("sslmode=require") >= 2
+        )
+        mongodb_tls_habilitado = (
+            "--tlsMode" in mongo_srv and "requireTLS" in mongo_srv and "tls=true" in api_srv
+        )
+
         return {
-            "servicios_con_healthcheck": servicios_detectados,
-            "total_healthchecks": total_healthchecks,
+            "servicios_con_healthcheck": servicios_con_healthcheck,
+            "total_healthchecks": len(servicios_con_healthcheck),
             "redes_internas_aisladas": redes_aisladas,
-            "postgres_ssl_habilitado": ssl_postgres_count >= 2 and sslmode_require >= 2,
-            "politica_reinicio_automatico": contenido.count("restart: unless-stopped") >= 5,
+            "postgres_ssl_habilitado": postgres_ssl_habilitado,
+            "mongodb_tls_habilitado": mongodb_tls_habilitado,
+            "politica_reinicio_automatico": (
+                len(servicios_con_restart) == len(SERVICIOS_DISTRIBUIDOS_REQUERIDOS)
+            ),
         }
 
     def auditar_wireguard_y_firewall(self) -> dict[str, bool]:
-        """Verifica plantilla WireGuard (sin llaves reales) y politicas de firewall."""
+        """Verifica plantilla WireGuard (sin llaves reales), firewall seguro y scripts TLS."""
         wg = self._leer_archivo_requerido("devops/wireguard/wg0-campus-sur.conf.example")
         fw = self._leer_archivo_requerido("devops/firewall/docker_network_policies.sh")
         tls_script = self._leer_archivo_requerido("devops/tls/generate_certs.sh")
@@ -135,10 +190,15 @@ class DistributedTopologyValidator:
             "wireguard_puerto_51820": "ListenPort = 51820" in wg,
             "wireguard_sin_llaves_reales": "<REEMPLAZAR_LLAVE_PRIVADA_NODO_CAMPUS_SUR>" in wg,
             "firewall_default_deny": "ufw default deny incoming" in fw,
+            "firewall_permite_ssh": "22/tcp" in fw,
+            "firewall_sin_eval_inseguro": "eval " not in fw,
             "firewall_permite_https_y_wg": "443/tcp" in fw and "51820/udp" in fw,
             "firewall_bloquea_bd_publicas": "deny 5432/tcp" in fw and "deny 27017/tcp" in fw,
-            "certificados_con_san_y_chmod_600": "subjectAltName" in tls_script
-            and "chmod 600" in tls_script,
+            "certificados_con_san_y_chmod_600": (
+                "subjectAltName" in tls_script
+                and "chmod 600" in tls_script
+                and "server.pem" in tls_script
+            ),
         }
 
     def ejecutar_auditoria_completa(self) -> ReporteSeguridadDevOps:
@@ -154,11 +214,14 @@ class DistributedTopologyValidator:
             and nginx["rate_limit_activo"]
             and nginx["preserva_shard_y_jwt"],
             postgres_ssl_habilitado=bool(compose["postgres_ssl_habilitado"]),
+            mongodb_tls_habilitado=bool(compose["mongodb_tls_habilitado"]),
             redes_internas_aisladas=list(compose["redes_internas_aisladas"]),
             servicios_con_healthcheck=list(compose["servicios_con_healthcheck"]),
             tunel_wireguard_configurado=red["wireguard_puerto_51820"]
             and red["wireguard_sin_llaves_reales"],
             firewall_minimo_privilegio=red["firewall_default_deny"]
+            and red["firewall_permite_ssh"]
+            and red["firewall_sin_eval_inseguro"]
             and red["firewall_permite_https_y_wg"]
             and red["firewall_bloquea_bd_publicas"]
             and red["certificados_con_san_y_chmod_600"],

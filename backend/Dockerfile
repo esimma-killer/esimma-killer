@@ -6,7 +6,7 @@
 
 FROM python:3.11-slim
 
-LABEL maintainer="Gael Emiliano Nefarole Lopez <@Gael1435>"
+LABEL maintainer="Gael Emiliano Nafarrate Lopez <@Gael1435>"
 LABEL project="E-SIIMA Killer (E-SIIMA 3) - UAA"
 
 # Variables de entorno para optimizar Python en contenedores

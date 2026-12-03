@@ -1,7 +1,7 @@
 # ==============================================================================
 # Docker Compose Base — E-SIIMA Killer (E-SIIMA 3)
-# Orquestacion reproducible de la API REST con soporte para hot-reload y
-# monitoreo de salud (/api/v1/health).
+# Orquestacion reproducible de la API REST, PostgreSQL Shards y MongoDB
+# con volumenes persistentes, variables de entorno y monitoreo (/api/v1/health).
 # ==============================================================================
 
 services:
@@ -11,6 +11,13 @@ services:
       dockerfile: Dockerfile
     image: esimma-killer-api:0.2.0
     container_name: esimma-killer-api
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      postgres-central:
+        condition: service_healthy
+      postgres-sur:
+        condition: service_healthy
     ports:
       - "8000:8000"
     environment:
@@ -20,6 +27,9 @@ services:
       DEBUG: "true"
       API_V1_PREFIX: "/api/v1"
       CORS_ORIGINS: "http://localhost:3000,http://localhost:8080,http://localhost:8090,http://127.0.0.1:3000,http://127.0.0.1:8080,http://127.0.0.1:8090"
+      SHARD_CENTRAL_DSN: "postgresql://esimma_user:${POSTGRES_PASSWORD:-synthetic_pass_only}@postgres-central:5432/esimma_central"
+      SHARD_SUR_DSN: "postgresql://esimma_user:${POSTGRES_PASSWORD:-synthetic_pass_only}@postgres-sur:5432/esimma_sur"
+      MONGO_URI: "mongodb://mongodb:27017/esimma_analytics"
     volumes:
       - ./backend/src:/app/src:ro
     command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
@@ -47,10 +57,11 @@ services:
     environment:
       MONGO_INITDB_DATABASE: "esimma_analytics"
     volumes:
+      - mongo_local_data:/data/db
       - ./backend/database/mongodb/init_mongo_schemas.js:/docker-entrypoint-initdb.d/01_init_mongo_schemas.js:ro
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 30s
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
@@ -66,11 +77,12 @@ services:
     environment:
       POSTGRES_DB: esimma_central
       POSTGRES_USER: esimma_user
-      POSTGRES_PASSWORD: synthetic_pass_only
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-synthetic_pass_only}"
     volumes:
       - postgres_central_data:/var/lib/postgresql/data
       - ./backend/database/postgresql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./backend/database/postgresql/02_vistas.sql:/docker-entrypoint-initdb.d/02_vistas.sql:ro
+      - ./backend/database/postgresql/04_fragmentacion_sensible.sql:/docker-entrypoint-initdb.d/04_fragmentacion_sensible.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U esimma_user -d esimma_central"]
       interval: 10s
@@ -89,11 +101,12 @@ services:
     environment:
       POSTGRES_DB: esimma_sur
       POSTGRES_USER: esimma_user
-      POSTGRES_PASSWORD: synthetic_pass_only
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-synthetic_pass_only}"
     volumes:
       - postgres_sur_data:/var/lib/postgresql/data
       - ./backend/database/postgresql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./backend/database/postgresql/02_vistas.sql:/docker-entrypoint-initdb.d/02_vistas.sql:ro
+      - ./backend/database/postgresql/04_fragmentacion_sensible.sql:/docker-entrypoint-initdb.d/04_fragmentacion_sensible.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U esimma_user -d esimma_sur"]
       interval: 10s
@@ -111,3 +124,4 @@ networks:
 volumes:
   postgres_central_data:
   postgres_sur_data:
+  mongo_local_data:

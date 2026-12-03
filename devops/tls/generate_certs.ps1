@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Generador de Certificados TLS/HTTPS para Windows (PowerShell + OpenSSL)
 # Issue #31 [EF-DEVOPS] — E-SIIMA Killer (E-SIIMA 3)
 # Uso: .\devops\tls\generate_certs.ps1
@@ -49,12 +49,17 @@ $CaCrt = Join-Path $CertDir "ca.crt"
 $SrvKey = Join-Path $CertDir "server.key"
 $SrvCsr = Join-Path $CertDir "server.csr"
 $SrvCrt = Join-Path $CertDir "server.crt"
+$SrvPem = Join-Path $CertDir "server.pem"
 
 openssl genrsa -out $CaKey 4096
 openssl req -x509 -new -nodes -key $CaKey -sha256 -days 365 -subj "/C=MX/ST=Aguascalientes/L=Aguascalientes/O=UAA-ESIIMA-Killer-CA/CN=ESIIMA-Killer-Root-CA" -out $CaCrt
 openssl genrsa -out $SrvKey 2048
 openssl req -new -key $SrvKey -out $SrvCsr -config $SanPath
 openssl x509 -req -in $SrvCsr -CA $CaCrt -CAkey $CaKey -CAcreateserial -out $SrvCrt -days 365 -sha256 -extfile $SanPath -extensions v3_req
+
+# Bundle PEM combinado para MongoDB (--tlsCertificateKeyFile) sin BOM
+$PemContent = (Get-Content -Raw -Path $SrvCrt) + (Get-Content -Raw -Path $SrvKey)
+[System.IO.File]::WriteAllText($SrvPem, $PemContent, [System.Text.UTF8Encoding]::new($false))
 
 Remove-Item -Force -ErrorAction SilentlyContinue $SrvCsr, $SanPath
 Write-Output "[TLS] Certificados generados en: $CertDir"
