@@ -185,7 +185,7 @@ void main() {
     });
 
     testWidgets(
-      'Completa paso Microsoft Authenticator mock y entra a Landing + modulo E-SIIMA por rol',
+      'Completa paso Microsoft Authenticator mock y entra a Landing + Aula Virtual por rol',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(820, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -266,8 +266,8 @@ void main() {
           expect(store.datos.containsKey('password'), isFalse);
           expect(store.datos.values.contains(clave), isFalse);
 
-          // Al pulsar E-SIIMA abre el Dashboard institucional del rol inmediatamente
-          await tester.tap(find.text('E-SIIMA').first);
+          // Al pulsar AULA VIRTUAL abre el Dashboard institucional del rol inmediatamente
+          await tester.tap(find.text('AULA VIRTUAL').first);
           await tester.pump(const Duration(milliseconds: 300));
 
           expect(find.byType(DashboardScreen), findsOneWidget);
@@ -775,9 +775,9 @@ void main() {
         await tester.tapAt(const Offset(10, 10));
         await tester.pump(const Duration(milliseconds: 300));
 
-        // Avanza 49 horas con la app abierta y pulsa E-SIIMA: debe expulsar al login
+        // Avanza 49 horas con la app abierta y pulsa AULA VIRTUAL: debe expulsar al login
         relojActual = relojActual.add(const Duration(hours: 49));
-        await tester.tap(find.text('E-SIIMA').first);
+        await tester.tap(find.text('AULA VIRTUAL').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Bienvenido'), findsOneWidget);

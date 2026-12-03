@@ -8,11 +8,14 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/api_portal_repository.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/http_auth_repository.dart';
+import 'data/repositories/mock_tareas_repository.dart';
+import 'data/repositories/tareas_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
 import 'domain/exceptions/api_exception.dart';
 import 'presentation/screens/dashboard_screen.dart';
 import 'presentation/screens/landing_page_screen.dart';
 import 'presentation/screens/login_screen.dart';
+import 'presentation/screens/siima_placeholder_screen.dart';
 import 'presentation/widgets/offline_status_banner.dart';
 
 // Punto de entrada principal de la aplicacion Flutter
@@ -29,6 +32,7 @@ class EsimmaApp extends StatefulWidget {
   final ApiClient? apiClient;
   final UsuarioSesion? sesionInicial;
   final String? moduloInicial;
+  final TareasRepository? tareasRepository;
   final DateTime Function()? reloj;
 
   const EsimmaApp({
@@ -37,6 +41,7 @@ class EsimmaApp extends StatefulWidget {
     this.apiClient,
     this.sesionInicial,
     this.moduloInicial,
+    this.tareasRepository,
     this.reloj,
   });
 
@@ -52,6 +57,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   late final bool _creoApiClientInterno;
   late final AuthRepository _authRepository;
   late final ApiPortalRepository _apiPortalRepository;
+  late final TareasRepository _tareasRepository;
   late final DateTime Function() _reloj;
 
   UsuarioSesion? _sesion;
@@ -79,6 +85,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
           reloj: _reloj,
         );
     _apiPortalRepository = ApiPortalRepository(_apiClient);
+    // Instancia unica del mock para conservar tareas entre sesiones de la app
+    _tareasRepository = widget.tareasRepository ?? MockTareasRepository();
 
     // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
     _apiClient.tokenProvider = () async => _sesion?.token;
@@ -353,6 +361,21 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       );
     }
 
+    if (_moduloActivo == 'E-SIIMA') {
+      return SiimaPlaceholderScreen(
+        sesion: _sesion!,
+        isDarkMode: _isDarkMode,
+        onToggleTheme: _toggleTheme,
+        onCerrarSesion: _manejarCerrarSesion,
+        onAbrirPortalPublico: () {
+          setState(() {
+            _moduloActivo = null;
+          });
+          _actualizarTitulo(vista: 'Inicio');
+        },
+      );
+    }
+
     if (_moduloActivo != null) {
       return DashboardScreen(
         sesion: _sesion!,
@@ -362,6 +385,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
         onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
+        tareasRepository: _tareasRepository,
         onAbrirPortalPublico: () {
           setState(() {
             _moduloActivo = null;
