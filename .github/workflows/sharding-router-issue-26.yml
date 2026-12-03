@@ -18,6 +18,33 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres-central:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_central
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_central"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres-sur:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_sur
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_sur"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Descargar el repositorio
@@ -36,8 +63,14 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Ejecutar pruebas de sharding
+        env:
+          TEST_SHARD_CENTRAL_DSN: "postgresql://esimma_user:test_pass@localhost:5432/esimma_central"
+          TEST_SHARD_SUR_DSN: "postgresql://esimma_user:test_pass@localhost:5433/esimma_sur"
         run: |
-          pytest -o addopts="" tests/test_sharding_router.py -v \
+          pytest -o addopts="" \
+            tests/test_sharding_router.py \
+            tests/test_sharding_postgres_integration.py \
+            -v \
             --cov=src.core.sharding \
             --cov-report=term-missing \
             --cov-fail-under=80

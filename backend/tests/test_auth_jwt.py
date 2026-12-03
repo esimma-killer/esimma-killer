@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from src.api.dependencies import get_inscripcion_service
 from src.api.routers import auth as auth_router
+from src.core import sharding as sharding_module
 from src.core.config import Settings
 from src.main import create_app
 from src.security import rbac as rbac_module
@@ -162,6 +163,7 @@ def auth_client(
         "find_auth_user_by_id",
         lambda user_id: usuarios.get(user_id),
     )
+    monkeypatch.setattr(sharding_module, "get_settings", lambda: settings)
 
     app = create_app()
     app.dependency_overrides[get_inscripcion_service] = lambda: SimpleNamespace(logs_actividad=[])

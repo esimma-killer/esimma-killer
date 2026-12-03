@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Lock
 
+import jwt
 from fastapi import HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from psycopg import Connection
@@ -12,7 +13,8 @@ from psycopg_pool import ConnectionPool
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from src.core.config import Settings
+from src.core.config import Settings, get_settings
+from src.security.auth import decode_token
 
 
 @dataclass(frozen=True)
@@ -36,9 +38,7 @@ class ShardingRouter:
             return ShardRoute(1, "Campus Central", self._settings.shard_central_dsn)
         if id_campus == 2:
             return ShardRoute(2, "Campus Sur", self._settings.shard_sur_dsn)
-        raise ValueError(
-            f"Shard Key id_campus invalida: {id_campus}. Valores permitidos: 1, 2."
-        )
+        raise ValueError(f"Shard Key id_campus invalida: {id_campus}. Valores permitidos: 1, 2.")
 
     def validar_mismo_campus(self, campus_a: int, campus_b: int) -> int:
         """Valida que una operacion local no combine datos de distintos campus."""
@@ -92,28 +92,90 @@ class ShardedPostgresPools:
 
 
 class CampusShardMiddleware(BaseHTTPMiddleware):
-    """Valida X-Campus-ID y guarda el shard en el estado de la petición."""
+    """Valida que X-Campus-ID coincida con el campus autorizado del token."""
 
     async def dispatch(
         self,
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
+        request.state.id_campus = None
+        authorization = request.headers.get("authorization")
         campus_header = request.headers.get("X-Campus-ID")
+
+        # Sin token no se permite seleccionar un shard distinto al público.
+        if authorization is None:
+            if campus_header is not None:
+                return JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content={"detail": "Se requiere autenticacion para seleccionar un campus."},
+                )
+            return await call_next(request)
+
+        if not authorization.lower().startswith("bearer "):
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "La cabecera Authorization debe usar Bearer."},
+            )
+
+        parts = authorization.split(None, 1)
+        token = parts[1].strip() if len(parts) == 2 else ""
+        if not token:
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "El token de acceso esta vacio."},
+            )
+
+        try:
+            payload = decode_token(get_settings(), token)
+        except jwt.PyJWTError:
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Token invalido o vencido."},
+            )
+
+        if payload.get("type") != "access":
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Se requiere un access token."},
+            )
+
+        role = str(payload.get("role", ""))
+        campus_raw = payload.get("campus_id")
+        try:
+            campus_token = int(campus_raw) if campus_raw is not None else None
+            if campus_token is not None:
+                request.app.state.sharding_router.route(campus_token)
+        except (TypeError, ValueError):
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={"detail": "El usuario no tiene un campus autorizado valido."},
+            )
+
+        request.state.rol = role
+        request.state.id_campus = campus_token
+
         if campus_header is None:
-            request.state.id_campus = None
             return await call_next(request)
 
         try:
-            id_campus = int(campus_header)
-            request.app.state.sharding_router.route(id_campus)
+            campus_solicitado = int(campus_header)
+            request.app.state.sharding_router.route(campus_solicitado)
         except (TypeError, ValueError):
             return JSONResponse(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 content={"detail": "X-Campus-ID debe ser 1 (Central) o 2 (Sur)."},
             )
 
-        request.state.id_campus = id_campus
+        # Un alumno o docente solo puede operar en su campus. El coordinador
+        # puede consultar el otro campus de forma explicita.
+        if role != "coordinador" and (campus_token is None or campus_solicitado != campus_token):
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={"detail": "No tienes autorizacion para operar en otro campus."},
+            )
+
+        request.state.id_campus = campus_solicitado
         return await call_next(request)
 
 

@@ -7,7 +7,6 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-
 from src.core.config import Settings
 from src.core.sharding import ShardedPostgresPools
 
@@ -42,6 +41,5 @@ def test_concurrencia_se_conecta_al_nodo_fisico_de_cada_campus() -> None:
         pools.close()
 
     assert resultados == [
-        (1, "esimma_central") if id_campus == 1 else (2, "esimma_sur")
-        for id_campus in solicitudes
+        (1, "esimma_central") if id_campus == 1 else (2, "esimma_sur") for id_campus in solicitudes
     ]
