@@ -66,6 +66,12 @@ void main() {
         expect(authRecibido, 'Bearer jwt-token-valido');
         expect(campusRecibido, '2');
         expect(client.estaFueraDeLinea, isFalse);
+
+        authRecibido = 'pendiente';
+        campusRecibido = 'pendiente';
+        await client.getJson('/informacion', incluirAuth: false);
+        expect(authRecibido, isNull);
+        expect(campusRecibido, isNull);
         client.dispose();
       },
     );
