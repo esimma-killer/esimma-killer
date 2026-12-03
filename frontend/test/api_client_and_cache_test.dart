@@ -721,7 +721,7 @@ void main() {
         expect(find.byKey(const Key('dashboard-cache-chip')), findsOneWidget);
         expect(find.byKey(const Key('offline-status-banner')), findsOneWidget);
         expect(
-          find.text('Modo fuera de linea · Mostrando datos guardados en cache'),
+          find.text('Modo fuera de linea · Mostrando datos guardados'),
           findsOneWidget,
         );
 

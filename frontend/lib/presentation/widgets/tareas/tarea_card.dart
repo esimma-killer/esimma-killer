@@ -100,12 +100,6 @@ class TareaCard extends StatelessWidget {
                       texto: tarea.calificacion!.toStringAsFixed(1),
                       color: estadoColor,
                     ),
-                  if (tarea.esDemo)
-                    _DatoTarea(
-                      icono: Icons.science_outlined,
-                      texto: 'Demo',
-                      color: textSecondary,
-                    ),
                 ],
               ),
             ],

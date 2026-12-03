@@ -382,7 +382,7 @@ void main() {
           );
       expect(resumenAlumno.totalMateriasCampus, 2);
       expect(resumenAlumno.totalInscripcionesActivas, 3);
-      expect(resumenAlumno.campusYShard, 'Campus Central - Shard 1');
+      expect(resumenAlumno.campusYShard, 'Campus Central');
       expect(resumenAlumno.etiquetaConexion, 'En linea');
 
       final UsuarioSesion coordinador = UsuarioSesion(
@@ -404,7 +404,7 @@ void main() {
           );
       expect(resumenCoord.totalMateriasCampus, 3);
       expect(resumenCoord.totalInscripcionesActivas, 4);
-      expect(resumenCoord.etiquetaConexion, 'Cache offline');
+      expect(resumenCoord.etiquetaConexion, 'Datos guardados');
     });
   });
 }

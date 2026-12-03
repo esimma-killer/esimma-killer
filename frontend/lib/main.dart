@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/network/api_client.dart';
+import 'core/navigation/destinos_app.dart';
 import 'core/services/window_title_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
@@ -64,6 +65,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   String? _moduloActivo;
   String? _mensajeSesionExpirada;
   bool _cargandoInicial = true;
+  DashboardSection _seccionInicial = DashboardSection.inicio;
+  bool _abrirPublicarTarea = false;
+  bool _abrirRevisarEntregas = false;
 
   bool _isDarkMode = false;
   bool _esProfesor = false;
@@ -243,15 +247,69 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   }
 
   // Abre directamente el panel del modulo validando primero que la sesion siga vigente
-  Future<void> _abrirModuloAutenticado(String destino) async {
+  Future<void> _abrirModuloAutenticado(DestinoAula destino) async {
     final bool vigente = await _verificarVigenciaSesionActiva();
     if (!vigente || !mounted || _sesion == null) {
       return;
     }
+    if (destino == DestinoAula.siima) {
+      setState(() {
+        _moduloActivo = 'E-SIIMA';
+        _vistaActual = 'E-SIIMA';
+      });
+      _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - E-SIIMA');
+      return;
+    }
+
     setState(() {
-      _moduloActivo = destino;
+      _moduloActivo = 'Aula Virtual';
+      _seccionInicial = _seccionParaDestino(destino);
+      _abrirPublicarTarea = destino == DestinoAula.tareasPublicar;
+      _abrirRevisarEntregas = destino == DestinoAula.tareasRevisar;
+      _vistaActual = destino.etiqueta;
     });
-    _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - $destino');
+    _aplicarTituloDirecto(
+      'LumenUAA | ${_sesion!.rolEtiqueta} - ${destino.etiqueta}',
+    );
+  }
+
+  // Traduce un destino del portal a la seccion interna del dashboard
+  DashboardSection _seccionParaDestino(DestinoAula destino) {
+    switch (destino) {
+      case DestinoAula.inicio:
+      case DestinoAula.siima:
+        return DashboardSection.inicio;
+      case DestinoAula.cursos:
+        return DashboardSection.cursos;
+      case DestinoAula.tareas:
+      case DestinoAula.tareasPublicar:
+      case DestinoAula.tareasRevisar:
+        return DashboardSection.tareas;
+      case DestinoAula.inscripciones:
+        return DashboardSection.inscripciones;
+      case DestinoAula.finanzas:
+        return DashboardSection.finanzas;
+      case DestinoAula.horario:
+        return DashboardSection.horario;
+      case DestinoAula.kardex:
+        return DashboardSection.kardex;
+      case DestinoAula.perfil:
+        return DashboardSection.perfil;
+    }
+  }
+
+  // Abre un modulo de Aula Virtual desde el hub de E-SIIMA
+  void _abrirModuloDesdeSiima(DestinoAula destino) {
+    setState(() {
+      _moduloActivo = 'Aula Virtual';
+      _seccionInicial = _seccionParaDestino(destino);
+      _abrirPublicarTarea = destino == DestinoAula.tareasPublicar;
+      _abrirRevisarEntregas = destino == DestinoAula.tareasRevisar;
+      _vistaActual = destino.etiqueta;
+    });
+    _aplicarTituloDirecto(
+      'LumenUAA | ${_sesion!.rolEtiqueta} - ${destino.etiqueta}',
+    );
   }
 
   // Actualiza el estado global cuando el login y la verificacion MFA concluyen
@@ -262,6 +320,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _moduloActivo = null;
       _mensajeSesionExpirada = null;
       _vistaActual = 'Inicio';
+      _seccionInicial = DashboardSection.inicio;
+      _abrirPublicarTarea = false;
+      _abrirRevisarEntregas = false;
     });
     _aplicarTituloDirecto('LumenUAA | ${sesion.rolEtiqueta} - Inicio');
   }
@@ -276,6 +337,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _sesion = null;
       _moduloActivo = null;
       _mensajeSesionExpirada = null;
+      _seccionInicial = DashboardSection.inicio;
+      _abrirPublicarTarea = false;
+      _abrirRevisarEntregas = false;
     });
     _aplicarTituloDirecto('LumenUAA | Portal Academico');
   }
@@ -367,9 +431,11 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
+        onAbrirDestino: _abrirModuloDesdeSiima,
         onAbrirPortalPublico: () {
           setState(() {
             _moduloActivo = null;
+            _seccionInicial = DashboardSection.inicio;
           });
           _actualizarTitulo(vista: 'Inicio');
         },
@@ -378,6 +444,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
 
     if (_moduloActivo != null) {
       return DashboardScreen(
+        key: ValueKey<String>(
+          'dashboard-${_seccionInicial.name}-$_abrirPublicarTarea-$_abrirRevisarEntregas',
+        ),
         sesion: _sesion!,
         apiPortalRepository: _apiPortalRepository,
         modoOfflineListenable: _apiClient.modoOfflineNotifier,
@@ -386,9 +455,13 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         onCerrarSesion: _manejarCerrarSesion,
         onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
         tareasRepository: _tareasRepository,
+        seccionInicial: _seccionInicial,
+        abrirPublicarTarea: _abrirPublicarTarea,
+        abrirRevisarEntregas: _abrirRevisarEntregas,
         onAbrirPortalPublico: () {
           setState(() {
             _moduloActivo = null;
+            _seccionInicial = DashboardSection.inicio;
           });
           _actualizarTitulo(vista: 'Inicio');
         },
@@ -403,7 +476,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       onRoleChanged: (bool esProfesor) =>
           _actualizarTitulo(esProfesor: esProfesor),
       onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
-      onLoginRequested: (String destino) => _abrirModuloAutenticado(destino),
+      onLoginRequested: _abrirModuloAutenticado,
     );
   }
 

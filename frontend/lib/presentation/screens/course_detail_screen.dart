@@ -87,7 +87,7 @@ class CourseDetailScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    '${materia.campusNombre} - Shard ${materia.idCampus}',
+                    materia.campusNombre,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: isDark
                           ? AppColors.darkTextPrimary
@@ -112,7 +112,7 @@ class CourseDetailScreen extends StatelessWidget {
                       ),
                     ),
                     child: const Text(
-                      'Datos en cache',
+                      'Datos guardados',
                       style: TextStyle(
                         color: AppColors.statusWarning,
                         fontSize: 11,

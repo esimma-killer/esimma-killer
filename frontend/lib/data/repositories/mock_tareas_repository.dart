@@ -14,7 +14,7 @@ class MockTareasRepository implements TareasRepository {
 
   MockTareasRepository({
     DateTime Function()? reloj,
-    this.latencia = const Duration(milliseconds: 250),
+    this.latencia = Duration.zero,
   }) : _reloj = reloj ?? DateTime.now {
     _cargarSemilla();
   }
@@ -30,7 +30,7 @@ class MockTareasRepository implements TareasRepository {
         materiaNombre: 'Bases de Datos Distribuidas',
         titulo: 'Practica 01: Fragmentacion Horizontal',
         descripcion:
-            'Documenta el particionamiento por id_campus y explica la postura CAP del sistema.',
+            'Distribucion por campus y explicacion de la postura CAP del sistema.',
         fechaLimite: ahora.add(const Duration(days: 2)),
         ponderacion: 20,
         idCampus: 1,

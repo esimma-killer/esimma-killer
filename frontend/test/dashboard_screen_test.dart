@@ -309,8 +309,8 @@ void main() {
         expect(find.text('Fin de Cursos'), findsOneWidget);
         expect(find.text('En linea'), findsNothing);
         expect(find.textContaining('API REST'), findsNothing);
-        expect(find.textContaining('Tareas pendientes'), findsNothing);
-        expect(find.textContaining('Promedio'), findsNothing);
+        expect(find.textContaining('Tareas pendientes'), findsWidgets);
+        expect(find.textContaining('Promedio'), findsWidgets);
 
         // Navega a Cursos y valida busqueda + filtro Con cupo + Limpiar filtros
         await tester.tap(find.byKey(const Key('nav-cursos')));
@@ -343,7 +343,7 @@ void main() {
 
         expect(find.byKey(const Key('dashboard-theme-toggle')), findsOneWidget);
         expect(find.byKey(const Key('profile-logout-button')), findsOneWidget);
-        expect(find.text('Shard 1 (Campus Central)'), findsOneWidget);
+        expect(find.text('Campus Central'), findsWidgets);
 
         apiClient.dispose();
       },
@@ -477,7 +477,7 @@ void main() {
     );
 
     testWidgets(
-      'Sin red sirve datos en cache con chip Datos en cache y sin cache muestra estado vacio sin congelar',
+      'Sin red sirve datos guardados con chip Datos guardados y sin cache muestra estado vacio sin congelar',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1200, 860);
         tester.view.devicePixelRatio = 1.0;
@@ -509,7 +509,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('courses-cache-chip')), findsOneWidget);
-        expect(find.text('Datos en cache'), findsWidgets);
+        expect(find.text('Datos guardados'), findsWidgets);
         expect(find.byKey(const Key('course-card-ISC-601')), findsWidgets);
         apiClientCache.dispose();
 
@@ -851,5 +851,91 @@ void main() {
         apiClient.dispose();
       },
     );
+
+    testWidgets(
+      'Navega a Inscripciones, Finanzas, Horario y Kardex desde el shell',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav-inscripciones')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('inscripciones-view')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav-finanzas')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('finanzas-view')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav-horario')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('horario-view')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav-kardex')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('kardex-view')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets('No muestra terminos tecnicos en las pantallas del shell', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+      );
+
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nav-perfil')));
+      await tester.pumpAndSettle();
+
+      final RegExp prohibidos = RegExp(
+        r'\b(shard|nodo|postgres|mongodb|jwt|hash|cache|demo|mock|backend|endpoint|api)\b',
+        caseSensitive: false,
+      );
+      final List<String> textos = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((Text texto) => texto.data ?? '')
+          .where((String texto) => texto.isNotEmpty)
+          .toList();
+      for (final String texto in textos) {
+        expect(
+          prohibidos.hasMatch(texto),
+          isFalse,
+          reason: 'Texto tecnico visible: $texto',
+        );
+      }
+
+      apiClient.dispose();
+    });
   });
 }

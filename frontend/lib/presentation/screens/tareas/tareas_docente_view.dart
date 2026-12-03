@@ -19,11 +19,13 @@ enum SeccionDocenteTareas { publicar, revisar, calificaciones }
 class TareasDocenteView extends StatefulWidget {
   final UsuarioSesion sesion;
   final TareasRepository repository;
+  final SeccionDocenteTareas seccionInicial;
 
   const TareasDocenteView({
     super.key,
     required this.sesion,
     required this.repository,
+    this.seccionInicial = SeccionDocenteTareas.publicar,
   });
 
   @override
@@ -41,6 +43,7 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
   @override
   void initState() {
     super.initState();
+    _seccion = widget.seccionInicial;
     _cargarDatos();
   }
 

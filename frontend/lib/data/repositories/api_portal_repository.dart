@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../domain/entities/pago_models.dart';
 import '../../domain/entities/usuario_sesion.dart';
 
 // Filtros locales simples para el modulo de cursos
@@ -321,13 +322,16 @@ class DashboardResumenDatos {
     required this.sinConexion,
   });
 
+  // Nombre legible del campus sin terminologia interna
+  String get campus => campusYShard;
+
   // Etiqueta sobria del estado de red para el resumen
   String get etiquetaConexion {
     if (sinConexion) {
       return 'Sin conexion';
     }
     if (desdeCache) {
-      return 'Cache offline';
+      return 'Datos guardados';
     }
     return 'En linea';
   }
@@ -552,8 +556,10 @@ class ApiPortalRepository {
   }
 
   // Obtiene periodo, avisos recientes y calendario escolar desde /api/v1/informacion
-  Future<RespuestaApi<InformacionDashboardApiModel>>
-  obtenerResumenInformacion({int? idCampus, int limiteAvisos = 3}) async {
+  Future<RespuestaApi<InformacionDashboardApiModel>> obtenerResumenInformacion({
+    int? idCampus,
+    int limiteAvisos = 3,
+  }) async {
     final RespuestaApi<Map<String, dynamic>> respuesta =
         await obtenerInformacionInstitucional();
     return RespuestaApi<InformacionDashboardApiModel>(
@@ -716,6 +722,54 @@ class ApiPortalRepository {
         return <Map<String, dynamic>>[];
       },
     );
+  }
+
+  // Registra un pago simulado en POST /api/v1/pagos y devuelve el folio y estatus
+  Future<PagoApiModel> procesarPago({
+    required String folio,
+    required String alumnoMatricula,
+    required double monto,
+    required String concepto,
+    required String referenciaBancaria,
+    required int idCampus,
+  }) async {
+    final Object? json = await _apiClient.postJson(
+      '/pagos',
+      body: <String, Object?>{
+        'folio': folio,
+        'alumno_matricula': alumnoMatricula,
+        'monto': monto,
+        'concepto': concepto,
+        'referencia_bancaria': referenciaBancaria,
+        'id_campus': idCampus,
+      },
+    );
+    if (json is Map<String, dynamic>) {
+      return PagoApiModel.fromJson(json);
+    }
+    return PagoApiModel(
+      folio: folio,
+      alumnoMatricula: alumnoMatricula,
+      monto: monto,
+      concepto: concepto,
+      estatus: 'RECHAZADO',
+      estaAprobado: false,
+      referenciaBancaria: referenciaBancaria,
+      fechaCreacion: '',
+      motivoRechazo: 'No fue posible registrar el pago.',
+    );
+  }
+
+  // Consulta un pago por folio con respaldo en cache local
+  Future<PagoApiModel?> obtenerPagoPorFolio(String folio) async {
+    final RespuestaApi<List<Map<String, dynamic>>> respuesta =
+        await listarPagos();
+    for (final Map<String, dynamic> item in respuesta.datos) {
+      if ((item['folio'] ?? '').toString() == folio) {
+        return PagoApiModel.fromJson(item);
+      }
+    }
+    return null;
   }
 
   // Consulta bitacora protegida por rol coordinador (/api/v1/academico/auditoria)

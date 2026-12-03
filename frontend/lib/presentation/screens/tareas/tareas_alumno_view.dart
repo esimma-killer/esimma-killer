@@ -36,11 +36,13 @@ extension FiltroTareasAlumnoEtiqueta on FiltroTareasAlumno {
 class TareasAlumnoView extends StatefulWidget {
   final UsuarioSesion sesion;
   final TareasRepository repository;
+  final SeccionAlumnoTareas seccionInicial;
 
   const TareasAlumnoView({
     super.key,
     required this.sesion,
     required this.repository,
+    this.seccionInicial = SeccionAlumnoTareas.tareas,
   });
 
   @override
@@ -59,6 +61,7 @@ class _TareasAlumnoViewState extends State<TareasAlumnoView> {
   @override
   void initState() {
     super.initState();
+    _seccion = widget.seccionInicial;
     _cargarDatos();
   }
 

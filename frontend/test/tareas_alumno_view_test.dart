@@ -173,7 +173,7 @@ void main() {
     expect(find.byKey(const Key('tarea-detail-panel')), findsOneWidget);
     expect(
       find.text(
-        'Documenta el particionamiento por id_campus y explica la postura CAP del sistema.',
+        'Distribucion por campus y explicacion de la postura CAP del sistema.',
       ),
       findsOneWidget,
     );
@@ -224,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Entrega registrada'), findsOneWidget);
-    expect(find.byKey(const Key('entrega-hash-text')), findsOneWidget);
+    expect(find.byKey(const Key('entrega-id-text')), findsOneWidget);
     expect(find.byKey(const Key('entrega-cerrar-button')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('entrega-cerrar-button')));

@@ -256,7 +256,7 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Tu entrega quedo guardada con el siguiente identificador de integridad.',
+          'Tu entrega quedo guardada con el siguiente folio de entrega.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.brightness == Brightness.dark
                 ? AppColors.darkTextSecondary
@@ -282,7 +282,7 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'ID de entrega',
+                'Folio de entrega',
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -293,22 +293,6 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
                 key: const Key('entrega-id-text'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Hash de integridad',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              SelectableText(
-                entrega.hashSha256,
-                key: const Key('entrega-hash-text'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  fontSize: 11,
                 ),
               ),
             ],
