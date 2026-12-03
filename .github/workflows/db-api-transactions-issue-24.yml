@@ -1,0 +1,78 @@
+name: DB-API transacciones Issue #24
+
+on:
+  push:
+    branches:
+      - "backend/issue-24-db-api-transactions"
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  db-api-transactions-tests:
+    name: "Pruebas DB-API, commit y rollback"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Inicializar esquema y procedimientos en PostgreSQL
+        run: |
+          python - <<'PY'
+          import pathlib
+          import psycopg
+
+          dsn = "postgresql://esimma_user:test_pass@localhost:5432/esimma_test"
+          with psycopg.connect(dsn, autocommit=True) as connection:
+              for nombre in (
+                  "database/postgresql/01_schema.sql",
+                  "database/postgresql/04_procedimientos_transaccionales.sql",
+              ):
+                  sql = pathlib.Path(nombre).read_text(encoding="utf-8")
+                  connection.pgconn.exec_(sql.encode("utf-8"))
+          PY
+
+      - name: Ejecutar pruebas de transacciones PostgreSQL
+        env:
+          TEST_PG_DSN: "postgresql://esimma_user:test_pass@localhost:5432/esimma_test"
+        run: |
+          pytest -o addopts="" \
+            tests/test_postgres_repositories.py \
+            tests/test_postgres_repositories_integration.py \
+            -v \
+            --cov=src.repositories \
+            --cov-report=term-missing \
+            --cov-fail-under=80
