@@ -19,6 +19,7 @@ from src.api.routers import (
 from src.api.routers.analitica import router as analitica_router
 from src.core.config import get_settings
 from src.core.database_mongo import get_mongo_db
+from src.core.sharding import CampusShardMiddleware, ShardedPostgresPools, ShardingRouter
 from src.domain.exceptions import DominioError, RecursoNoEncontradoError
 from src.security.rate_limit import LoginRateLimiter
 
@@ -78,6 +79,15 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
     application.state.login_rate_limiter = LoginRateLimiter()
+    application.state.sharding_router = ShardingRouter(settings)
+    application.state.shard_pools = ShardedPostgresPools(settings)
+
+    @application.on_event("shutdown")
+    def close_shard_pools() -> None:
+        """Libera las conexiones PostgreSQL al apagar el proceso de la API."""
+        application.state.shard_pools.close()
+
+    application.add_middleware(CampusShardMiddleware)
 
     application.add_middleware(
         CORSMiddleware,

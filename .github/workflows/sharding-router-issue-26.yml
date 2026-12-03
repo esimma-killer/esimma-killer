@@ -1,0 +1,76 @@
+name: Enrutamiento sharding Issue #26
+
+on:
+  push:
+    branches:
+      - "backend/issue-26-sharding-router"
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  sharding-router-tests:
+    name: "Pruebas de ruteo por campus"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres-central:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_central
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_central"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres-sur:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_sur
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_sur"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Ejecutar pruebas de sharding
+        env:
+          TEST_SHARD_CENTRAL_DSN: "postgresql://esimma_user:test_pass@localhost:5432/esimma_central"
+          TEST_SHARD_SUR_DSN: "postgresql://esimma_user:test_pass@localhost:5433/esimma_sur"
+        run: |
+          pytest -o addopts="" \
+            tests/test_sharding_router.py \
+            tests/test_sharding_postgres_integration.py \
+            -v \
+            --cov=src.core.sharding \
+            --cov-report=term-missing \
+            --cov-fail-under=80
