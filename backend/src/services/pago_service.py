@@ -1,6 +1,7 @@
 """Servicio de procesamiento de pagos simulados con manejo try-except-else-finally."""
 
 from datetime import UTC, datetime
+from threading import RLock
 from typing import Any
 
 from src.domain.enums import CampusUAA, RolSistema
@@ -18,6 +19,7 @@ class PagoService:
     """Gestiona transacciones de pago simulado aplicando reglas de negocio y auditoria."""
 
     def __init__(self, monto_maximo_permitido: float = MONTO_MAXIMO_SIMULADO) -> None:
+        self._lock = RLock()
         self._pagos: dict[str, Pago] = {}
         self._folios_en_proceso: set[str] = set()
         self._logs_actividad: list[dict[str, Any]] = []
@@ -26,19 +28,22 @@ class PagoService:
     @property
     def logs_actividad(self) -> list[dict[str, Any]]:
         """Devuelve la bitacora de eventos financieros con estructura logs_actividad."""
-        return list(self._logs_actividad)
+        with self._lock:
+            return list(self._logs_actividad)
 
     def obtener_pago(self, folio: str) -> Pago:
         """Consulta un pago por su folio o lanza RecursoNoEncontradoError."""
         clave = folio.strip().upper()
-        pago = self._pagos.get(clave)
+        with self._lock:
+            pago = self._pagos.get(clave)
         if not pago:
             raise RecursoNoEncontradoError(recurso="Pago", identificador=clave)
         return pago
 
     def listar_pagos(self, alumno_matricula: str | None = None) -> list[dict[str, Any]]:
         """Lista todos los pagos registrados, opcionalmente filtrados por matricula."""
-        pagos = list(self._pagos.values())
+        with self._lock:
+            pagos = list(self._pagos.values())
         if alumno_matricula:
             mat = alumno_matricula.strip().upper()
             pagos = [p for p in pagos if p.alumno_matricula == mat]
@@ -54,7 +59,29 @@ class PagoService:
         id_campus: int = int(CampusUAA.CENTRAL),
         ip_origen: str = "127.0.0.1",
     ) -> dict[str, Any]:
-        """Procesa un pago simulado utilizando el bloque completo try-except-else-finally."""
+        """Procesa un pago simulado de forma atomica bajo lock con try-except-else-finally."""
+        with self._lock:
+            return self._procesar_pago_atomico(
+                folio=folio,
+                alumno_matricula=alumno_matricula,
+                monto=monto,
+                concepto=concepto,
+                referencia_bancaria=referencia_bancaria,
+                id_campus=id_campus,
+                ip_origen=ip_origen,
+            )
+
+    def _procesar_pago_atomico(
+        self,
+        folio: str,
+        alumno_matricula: str,
+        monto: float,
+        concepto: str,
+        referencia_bancaria: str = "REF-SIMULADA-UAA",
+        id_campus: int = int(CampusUAA.CENTRAL),
+        ip_origen: str = "127.0.0.1",
+    ) -> dict[str, Any]:
+        """Ejecuta validaciones y persistencia de pago de forma serializada bajo lock."""
         folio_normalizado = folio.strip().upper()
         self._folios_en_proceso.add(folio_normalizado)
         resultado_auditoria = "ERROR"
