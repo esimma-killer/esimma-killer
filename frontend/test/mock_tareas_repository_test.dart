@@ -182,6 +182,67 @@ void main() {
     );
   });
 
+  group('Persistencia compartida entre roles', () {
+    test(
+      'una tarea publicada por docente y entregada por alumno se conserva',
+      () async {
+        final MockTareasRepository repository = repo();
+        final UsuarioSesion docente = sesion(
+          rol: 'profesor',
+          idUsuario: '2001',
+          correo: 'profesor.central@edu.uaa.mx',
+        );
+        final UsuarioSesion alumno = sesion();
+
+        final TareaApiModel publicada = await repository.crearTarea(
+          sesion: docente,
+          borrador: TareaDraft(
+            materiaClave: 'ISC-601',
+            materiaNombre: 'Bases de Datos Distribuidas',
+            titulo: 'Tarea compartida',
+            descripcion: 'Debe sobrevivir al cambio de usuario.',
+            fechaLimite: ahora.add(const Duration(days: 3)),
+            ponderacion: 20,
+            idCampus: 1,
+          ),
+        );
+
+        final List<TareaApiModel> tareasAlumno = await repository.listarTareas(
+          sesion: alumno,
+        );
+        final TareaApiModel tareaAlumno = tareasAlumno.firstWhere(
+          (TareaApiModel item) => item.idTarea == publicada.idTarea,
+        );
+        final EntregaApiModel entrega = await repository.entregarTarea(
+          sesion: alumno,
+          tarea: tareaAlumno,
+          archivoUrl: 'https://demo.uaa.mx/compartida.pdf',
+          contenidoTexto: '',
+        );
+
+        final List<EntregaApiModel> entregasDocente = await repository
+            .listarEntregas(sesion: docente, idTarea: publicada.idTarea);
+        expect(
+          entregasDocente.map((EntregaApiModel item) => item.idEntrega),
+          contains(entrega.idEntrega),
+        );
+
+        await repository.calificarEntrega(
+          sesion: docente,
+          idTarea: publicada.idTarea,
+          calificacion: 9.0,
+          retroalimentacion: 'Entrega revisada.',
+        );
+        final TareaApiModel calificada =
+            (await repository.listarTareas(sesion: alumno)).firstWhere(
+              (TareaApiModel item) => item.idTarea == publicada.idTarea,
+            );
+        expect(calificada.estado, EstadoTarea.calificada);
+        expect(calificada.calificacion, 9.0);
+      },
+    );
+  });
+
   group('Publicacion y calificacion docente', () {
     test('el docente publica una tarea y aparece en el listado', () async {
       final MockTareasRepository repository = repo();

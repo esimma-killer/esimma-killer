@@ -8,6 +8,8 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/api_portal_repository.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/http_auth_repository.dart';
+import 'data/repositories/mock_tareas_repository.dart';
+import 'data/repositories/tareas_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
 import 'domain/exceptions/api_exception.dart';
 import 'presentation/screens/dashboard_screen.dart';
@@ -30,6 +32,7 @@ class EsimmaApp extends StatefulWidget {
   final ApiClient? apiClient;
   final UsuarioSesion? sesionInicial;
   final String? moduloInicial;
+  final TareasRepository? tareasRepository;
   final DateTime Function()? reloj;
 
   const EsimmaApp({
@@ -38,6 +41,7 @@ class EsimmaApp extends StatefulWidget {
     this.apiClient,
     this.sesionInicial,
     this.moduloInicial,
+    this.tareasRepository,
     this.reloj,
   });
 
@@ -53,6 +57,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   late final bool _creoApiClientInterno;
   late final AuthRepository _authRepository;
   late final ApiPortalRepository _apiPortalRepository;
+  late final TareasRepository _tareasRepository;
   late final DateTime Function() _reloj;
 
   UsuarioSesion? _sesion;
@@ -80,6 +85,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
           reloj: _reloj,
         );
     _apiPortalRepository = ApiPortalRepository(_apiClient);
+    // Instancia unica del mock para conservar tareas entre sesiones de la app
+    _tareasRepository = widget.tareasRepository ?? MockTareasRepository();
 
     // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
     _apiClient.tokenProvider = () async => _sesion?.token;
@@ -378,6 +385,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
         onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
+        tareasRepository: _tareasRepository,
         onAbrirPortalPublico: () {
           setState(() {
             _moduloActivo = null;

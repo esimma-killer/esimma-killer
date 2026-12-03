@@ -224,10 +224,11 @@ La seccion **Tareas** del dashboard ya esta integrada y cambia de vista segun el
 **Aula Virtual usa datos mock locales, no datos reales ni persistencia del backend.**
 
 - El repositorio `MockTareasRepository` genera tareas, entregas y calificaciones sinteticas.
-- Los datos se reinician al reiniciar la aplicacion o al crear una nueva sesion del dashboard.
+- `EsimmaApp` conserva una sola instancia del mock durante la ejecucion, por lo que el flujo docente -> alumno funciona al cerrar e iniciar sesion sin reiniciar la aplicacion.
+- Los datos se reinician al reiniciar la aplicacion; no existe persistencia real del backend.
 - El hash mostrado por el mock es demostrativo; no sustituye el SHA-256 real de `POST /api/v1/academico/entregas`.
 - El backend actual solo expone `POST /api/v1/academico/entregas`; no existen aun los endpoints de lectura de tareas y calificaciones.
-- El flujo completo docente -> alumno requiere compartir una instancia mock o implementar persistencia real en backend.
+- Para persistencia definitiva entre dispositivos o reinicios hace falta implementar el backend de tareas y calificaciones.
 
 ### Pruebas del modulo
 
