@@ -13,6 +13,7 @@ import 'domain/exceptions/api_exception.dart';
 import 'presentation/screens/dashboard_screen.dart';
 import 'presentation/screens/landing_page_screen.dart';
 import 'presentation/screens/login_screen.dart';
+import 'presentation/screens/siima_placeholder_screen.dart';
 import 'presentation/widgets/offline_status_banner.dart';
 
 // Punto de entrada principal de la aplicacion Flutter
@@ -350,6 +351,21 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         authRepository: _authRepository,
         mensajeSesionExpirada: _mensajeSesionExpirada,
         onLoginExitoso: _manejarLoginExitoso,
+      );
+    }
+
+    if (_moduloActivo == 'E-SIIMA') {
+      return SiimaPlaceholderScreen(
+        sesion: _sesion!,
+        isDarkMode: _isDarkMode,
+        onToggleTheme: _toggleTheme,
+        onCerrarSesion: _manejarCerrarSesion,
+        onAbrirPortalPublico: () {
+          setState(() {
+            _moduloActivo = null;
+          });
+          _actualizarTitulo(vista: 'Inicio');
+        },
       );
     }
 

@@ -695,8 +695,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
 
-        // 1. Con conexion: abre E-SIIMA y sincroniza 2 materias desde la API
-        await tester.tap(find.text('E-SIIMA').first);
+        // 1. Con conexion: abre AULA VIRTUAL y sincroniza 2 materias desde la API
+        await tester.tap(find.text('AULA VIRTUAL').first);
         await tester.pumpAndSettle();
 
         expect(
@@ -786,8 +786,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
 
-        // Al abrir E-SIIMA recibe 401 -> refresh falla -> redirige automaticamente al Login
-        await tester.tap(find.text('E-SIIMA').first);
+        // Al abrir AULA VIRTUAL recibe 401 -> refresh falla -> redirige automaticamente al Login
+        await tester.tap(find.text('AULA VIRTUAL').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Bienvenido'), findsOneWidget);
