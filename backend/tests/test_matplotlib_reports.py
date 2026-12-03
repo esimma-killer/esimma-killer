@@ -1,5 +1,7 @@
 """Pruebas unitarias para las 3 graficas analiticas y endpoints de reporteria (#27)."""
 
+from pathlib import Path
+
 import pytest
 from fastapi import BackgroundTasks
 from src.api.dependencies import (
@@ -13,7 +15,10 @@ from src.api.routers.analitica import (
     obtener_metricas_consolidadas,
     registrar_evento_analitico,
 )
+from src.core.database_mongo import MongoAsyncClientAdapter
 from src.domain.exceptions import RecursoNoEncontradoError, ValidacionDominioError
+from src.services.matplotlib_report_service import MatplotlibReportService
+from src.services.mongo_aggregation_service import MongoAggregationService
 
 
 def test_generacion_de_las_tres_graficas_en_svg_png_y_json() -> None:
@@ -106,3 +111,64 @@ def test_router_analitica_endpoints_metricas_eventos_y_graficas() -> None:
         formato="json",
     )
     assert resp_json.status_code == 200
+
+    resp_descarga = obtener_grafica_analitica(
+        tipo="puntualidad",
+        report_service=rep_svc,
+        formato="png",
+        descargar=True,
+    )
+    assert "attachment" in resp_descarga.headers.get("content-disposition", "")
+
+
+def test_matplotlib_real_estado_vacio_seguridad_svg_y_exportacion(tmp_path: Path) -> None:
+    """Valida renderizado Matplotlib con DB vacia, escape XML/SVG y exportacion a disco."""
+    db_vacio = MongoAsyncClientAdapter(cargar_semilla=False, usar_mongodb_real=False)
+    try:
+        rep_vacio = MatplotlibReportService(MongoAggregationService(db_vacio))
+        for tipo in ("puntualidad", "carga-academica", "trafico-horario"):
+            svg_res = rep_vacio.generar_grafica(tipo, formato="svg")
+            png_res = rep_vacio.generar_grafica(tipo, formato="png")
+            assert "<svg" in svg_res["content"]
+            assert png_res["content"].startswith(b"\x89PNG\r\n\x1a\n")
+            assert svg_res["metadata"]["motor_renderizado"] == "matplotlib"
+
+        # Insertar texto con etiquetas XML y validar que Matplotlib lo escape sin XSS
+        db_vacio.insertar_documento(
+            "eventos_entregas",
+            {
+                "id_entrega": "ENT-XSS-1",
+                "id_tarea": "TAR-XSS-1",
+                "materia_clave": "<script>alert(1)</script>",
+                "departamento": "Sistemas & Redes",
+                "docente_empleado": "DOC-999",
+                "alumno_matricula": "ID399999",
+                "id_campus": 1,
+                "fecha_limite": "2026-11-30T23:59:00Z",
+                "fecha_entrega": "2026-11-30T21:00:00Z",
+                "estado_entrega": "A_TIEMPO",
+                "ponderacion": 25.0,
+                "calificacion": 9.0,
+                "hash_sha256": "b" * 64,
+            },
+        )
+        svg_seguro = rep_vacio.generar_grafica("carga-academica", formato="svg")["content"]
+        assert "<script>alert(1)</script>" not in svg_seguro
+
+        # Grafica 3 debe usar peticiones/hora y nunca peticiones/min
+        db_con_semilla = MongoAsyncClientAdapter(cargar_semilla=True, usar_mongodb_real=False)
+        try:
+            rep_real = MatplotlibReportService(MongoAggregationService(db_con_semilla))
+            svg_g3 = rep_real.generar_grafica("trafico-horario", formato="svg")["content"]
+            assert "peticiones/min" not in svg_g3
+            assert "peticiones/hora" in svg_g3
+
+            archivos = rep_real.exportar_reportes_a_disco(tmp_path / "charts", formato="png")
+            assert set(archivos.keys()) == {"puntualidad", "carga-academica", "trafico-horario"}
+            for ruta in archivos.values():
+                assert ruta.exists()
+                assert ruta.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        finally:
+            db_con_semilla.cerrar()
+    finally:
+        db_vacio.cerrar()

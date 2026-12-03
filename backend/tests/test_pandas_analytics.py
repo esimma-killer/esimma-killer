@@ -1,5 +1,6 @@
 """Pruebas unitarias para el proceso analitico de carga y limpieza con Pandas (Issue #17)."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -200,3 +201,41 @@ def test_lectura_escritura_y_proceso_analitico_completo(tmp_path: Path) -> None:
 
     with pytest.raises(ValidacionDominioError):
         servicio.limpiar_dataframe_alumnos(pd.DataFrame([{"sin_matricula": 1}]))
+
+
+def test_pandas_casos_borde_sin_columnas_opcionales_y_entregas_vacias() -> None:
+    """Garantiza que no haya KeyError ni NaN no serializable ante entradas minimas o vacias."""
+    servicio = PandasAnalyticsService()
+
+    df_al_min = pd.DataFrame([{"matricula": "ID300001"}])
+    df_mat_min = pd.DataFrame([{"clave": "ISC-601"}])
+    df_ent_min = pd.DataFrame(
+        [
+            {
+                "id_entrega": "E1",
+                "alumno_matricula": "ID300001",
+                "materia_clave": "ISC-601",
+                "calificacion": 9.0,
+            }
+        ]
+    )
+    rep_min = servicio.ejecutar_proceso_analitico(df_al_min, df_mat_min, df_ent_min)
+    assert json.dumps(rep_min.to_dict(), allow_nan=False)
+    assert rep_min.calculos_descriptivos["promedio_calificacion_general"] == 9.0
+
+    df_ent_nulas = pd.DataFrame(
+        [
+            {
+                "id_entrega": None,
+                "alumno_matricula": None,
+                "materia_clave": None,
+                "calificacion": None,
+                "id_campus": 1,
+                "estado_entrega": "A_TIEMPO",
+            }
+        ]
+    )
+    rep_vacio = servicio.ejecutar_proceso_analitico(df_al_min, df_mat_min, df_ent_nulas)
+    assert json.dumps(rep_vacio.to_dict(), allow_nan=False)
+    assert rep_vacio.calculos_descriptivos["promedio_calificacion_general"] == 0.0
+    assert rep_vacio.calculos_descriptivos["tasa_aprobacion_pct"] == 0.0

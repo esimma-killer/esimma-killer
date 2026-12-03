@@ -42,6 +42,7 @@ class MongoAggregationService:
                             "estado_entrega": "$estado_entrega",
                         },
                         "total_entregas": {"$sum": 1},
+                        "suma_calificaciones": {"$sum": "$calificacion"},
                         "promedio_calificacion": {"$avg": "$calificacion"},
                     }
                 },
@@ -51,6 +52,7 @@ class MongoAggregationService:
                         "id_campus": "$_id.id_campus",
                         "estado_entrega": "$_id.estado_entrega",
                         "total_entregas": 1,
+                        "suma_calificaciones": 1,
                         "promedio_calificacion": {"$round": ["$promedio_calificacion", 2]},
                     }
                 },
@@ -79,6 +81,8 @@ class MongoAggregationService:
                         "total_entregas": {"$sum": 1},
                         "ponderacion_acumulada": {"$sum": "$ponderacion"},
                         "promedio_calificacion": {"$avg": "$calificacion"},
+                        "tareas_distintas": {"$addToSet": "$id_tarea"},
+                        "docentes": {"$addToSet": "$docente_empleado"},
                     }
                 },
                 {
@@ -88,6 +92,14 @@ class MongoAggregationService:
                         "departamento": "$_id.departamento",
                         "id_campus": "$_id.id_campus",
                         "total_entregas": 1,
+                        "tareas_asignadas": {"$size": "$tareas_distintas"},
+                        "docentes": "$docentes",
+                        "docente_empleado": {
+                            "$ifNull": [
+                                {"$arrayElemAt": ["$docentes", 0]},
+                                "Sin docente",
+                            ]
+                        },
                         "ponderacion_acumulada": {"$round": ["$ponderacion_acumulada", 2]},
                         "promedio_calificacion": {"$round": ["$promedio_calificacion", 2]},
                     }
@@ -114,7 +126,11 @@ class MongoAggregationService:
                             "id_campus": "$id_campus",
                         },
                         "peticiones": {"$sum": 1},
+                        "suma_latencia_ms": {"$sum": "$latencia_ms"},
                         "latencia_promedio_ms": {"$avg": "$latencia_ms"},
+                        "errores_http": {
+                            "$sum": {"$cond": [{"$gte": ["$status_code", 400]}, 1, 0]}
+                        },
                     }
                 },
                 {
@@ -123,7 +139,9 @@ class MongoAggregationService:
                         "franja_horaria": "$_id.franja_horaria",
                         "id_campus": "$_id.id_campus",
                         "peticiones": 1,
+                        "suma_latencia_ms": 1,
                         "latencia_promedio_ms": {"$round": ["$latencia_promedio_ms", 2]},
+                        "errores_http": 1,
                     }
                 },
                 {"$sort": {"franja_horaria": 1, "id_campus": 1}},
@@ -162,7 +180,8 @@ class MongoAggregationService:
     ) -> list[dict[str, Any]]:
         """Ejecuta la agregacion de puntualidad (A_TIEMPO vs TARDIA) por campus."""
         campus_validado = self._validar_filtro_campus(id_campus)
-        documentos = self._db.obtener_documentos("eventos_entregas", id_campus=campus_validado)
+        pipeline = self.obtener_pipeline_puntualidad_por_campus(campus_validado)
+        filas_mongo = self._db.ejecutar_pipeline("eventos_entregas", pipeline)
 
         agrupado: dict[int, dict[str, Any]] = defaultdict(
             lambda: {
@@ -173,15 +192,28 @@ class MongoAggregationService:
             }
         )
 
-        for doc in documentos:
-            cid = int(doc["id_campus"])
-            item = agrupado[cid]
-            item["total_entregas"] += 1
-            item["suma_calificaciones"] += float(doc["calificacion"])
-            if doc["estado_entrega"] == "A_TIEMPO":
-                item["entregas_a_tiempo"] += 1
-            else:
-                item["entregas_tardias"] += 1
+        if filas_mongo is not None:
+            for fila in filas_mongo:
+                cid = int(fila["id_campus"])
+                item = agrupado[cid]
+                total_grupo = int(fila["total_entregas"])
+                item["total_entregas"] += total_grupo
+                item["suma_calificaciones"] += float(fila.get("suma_calificaciones", 0.0))
+                if fila["estado_entrega"] == "A_TIEMPO":
+                    item["entregas_a_tiempo"] += total_grupo
+                else:
+                    item["entregas_tardias"] += total_grupo
+        else:
+            documentos = self._db.obtener_documentos("eventos_entregas", id_campus=campus_validado)
+            for doc in documentos:
+                cid = int(doc["id_campus"])
+                item = agrupado[cid]
+                item["total_entregas"] += 1
+                item["suma_calificaciones"] += float(doc["calificacion"])
+                if doc["estado_entrega"] == "A_TIEMPO":
+                    item["entregas_a_tiempo"] += 1
+                else:
+                    item["entregas_tardias"] += 1
 
         resultados: list[dict[str, Any]] = []
         for cid in sorted(agrupado.keys()):
@@ -207,16 +239,45 @@ class MongoAggregationService:
         self,
         id_campus: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Ejecuta la agregacion de carga academica y tareas por materia y departamento."""
+        """Ejecuta la agregacion de carga academica, tareas y docente por materia."""
         campus_validado = self._validar_filtro_campus(id_campus)
-        documentos = self._db.obtener_documentos("eventos_entregas", id_campus=campus_validado)
+        pipeline = self.obtener_pipeline_carga_academica(campus_validado)
+        filas_mongo = self._db.ejecutar_pipeline("eventos_entregas", pipeline)
 
+        if filas_mongo is not None:
+            resultados_mongo: list[dict[str, Any]] = []
+            for fila in filas_mongo:
+                docentes_limpios = sorted(
+                    str(d) for d in fila.get("docentes", []) if d is not None and str(d).strip()
+                )
+                docente_principal = (
+                    docentes_limpios[0]
+                    if docentes_limpios
+                    else str(fila.get("docente_empleado") or "Sin docente")
+                )
+                resultados_mongo.append(
+                    {
+                        "materia_clave": str(fila["materia_clave"]),
+                        "departamento": str(fila["departamento"]),
+                        "id_campus": int(fila["id_campus"]),
+                        "docente_empleado": docente_principal,
+                        "docentes": docentes_limpios,
+                        "total_entregas": int(fila["total_entregas"]),
+                        "tareas_asignadas": int(fila["tareas_asignadas"]),
+                        "ponderacion_acumulada": round(float(fila["ponderacion_acumulada"]), 2),
+                        "promedio_calificacion": round(float(fila["promedio_calificacion"]), 2),
+                    }
+                )
+            return resultados_mongo
+
+        documentos = self._db.obtener_documentos("eventos_entregas", id_campus=campus_validado)
         agrupado: dict[tuple[str, str, int], dict[str, Any]] = defaultdict(
             lambda: {
                 "total_entregas": 0,
                 "ponderacion_acumulada": 0.0,
                 "suma_calificaciones": 0.0,
                 "tareas_distintas": set(),
+                "docentes": set(),
             }
         )
 
@@ -231,15 +292,23 @@ class MongoAggregationService:
             grupo["ponderacion_acumulada"] += float(doc["ponderacion"])
             grupo["suma_calificaciones"] += float(doc["calificacion"])
             grupo["tareas_distintas"].add(str(doc["id_tarea"]))
+            docente = str(doc.get("docente_empleado") or "").strip()
+            if docente:
+                grupo["docentes"].add(docente)
 
         resultados: list[dict[str, Any]] = []
         for (materia_clave, departamento, cid), info in agrupado.items():
             total = max(1, info["total_entregas"])
+            docentes_ordenados = sorted(info["docentes"])
             resultados.append(
                 {
                     "materia_clave": materia_clave,
                     "departamento": departamento,
                     "id_campus": cid,
+                    "docente_empleado": (
+                        docentes_ordenados[0] if docentes_ordenados else "Sin docente"
+                    ),
+                    "docentes": docentes_ordenados,
                     "total_entregas": info["total_entregas"],
                     "tareas_asignadas": len(info["tareas_distintas"]),
                     "ponderacion_acumulada": round(info["ponderacion_acumulada"], 2),
@@ -256,7 +325,8 @@ class MongoAggregationService:
     ) -> dict[str, Any]:
         """Ejecuta la agregacion de picos de trafico por franja horaria (0..23) y campus."""
         campus_validado = self._validar_filtro_campus(id_campus)
-        documentos = self._db.obtener_documentos("telemetria_accesos", id_campus=campus_validado)
+        pipeline = self.obtener_pipeline_trafico_por_hora(campus_validado)
+        filas_mongo = self._db.ejecutar_pipeline("telemetria_accesos", pipeline)
 
         por_hora: dict[int, dict[str, Any]] = {
             h: {
@@ -271,18 +341,42 @@ class MongoAggregationService:
             for h in range(24)
         }
 
-        for doc in documentos:
-            hora = int(doc["franja_horaria"])
-            cid = int(doc["id_campus"])
-            slot = por_hora[hora]
-            slot["peticiones_totales"] += 1
-            if cid == 1:
-                slot["peticiones_campus_central"] += 1
-            else:
-                slot["peticiones_campus_sur"] += 1
-            slot["suma_latencia_ms"] += float(doc["latencia_ms"])
-            if int(doc["status_code"]) >= 400:
-                slot["errores_http"] += 1
+        total_eventos = 0
+        if filas_mongo is not None:
+            for fila in filas_mongo:
+                hora = int(fila["franja_horaria"])
+                if hora not in por_hora:
+                    continue
+                cid = int(fila["id_campus"])
+                peticiones = int(fila["peticiones"])
+                slot = por_hora[hora]
+                slot["peticiones_totales"] += peticiones
+                total_eventos += peticiones
+                if cid == 1:
+                    slot["peticiones_campus_central"] += peticiones
+                else:
+                    slot["peticiones_campus_sur"] += peticiones
+                slot["suma_latencia_ms"] += float(fila.get("suma_latencia_ms", 0.0))
+                slot["errores_http"] += int(fila.get("errores_http", 0))
+        else:
+            documentos = self._db.obtener_documentos(
+                "telemetria_accesos", id_campus=campus_validado
+            )
+            total_eventos = len(documentos)
+            for doc in documentos:
+                hora = int(doc["franja_horaria"])
+                if hora not in por_hora:
+                    continue
+                cid = int(doc["id_campus"])
+                slot = por_hora[hora]
+                slot["peticiones_totales"] += 1
+                if cid == 1:
+                    slot["peticiones_campus_central"] += 1
+                else:
+                    slot["peticiones_campus_sur"] += 1
+                slot["suma_latencia_ms"] += float(doc["latencia_ms"])
+                if int(doc["status_code"]) >= 400:
+                    slot["errores_http"] += 1
 
         serie_horaria: list[dict[str, Any]] = []
         hora_pico = 0
@@ -310,7 +404,7 @@ class MongoAggregationService:
         return {
             "hora_pico_saturacion": f"{hora_pico:02d}:00",
             "max_peticiones_en_hora_pico": max(0, max_peticiones),
-            "total_eventos_telemetria": len(documentos),
+            "total_eventos_telemetria": total_eventos,
             "serie_horaria": serie_horaria,
         }
 
@@ -320,24 +414,40 @@ class MongoAggregationService:
     ) -> dict[str, Any]:
         """Ejecuta el pipeline de conteo de incidencias y exito operativo en logs_auditoria."""
         campus_validado = self._validar_filtro_campus(id_campus)
-        documentos = self._db.obtener_documentos("logs_auditoria", id_campus=campus_validado)
+        pipeline = self.obtener_pipeline_incidencias_auditoria(campus_validado)
+        filas_mongo = self._db.ejecutar_pipeline("logs_auditoria", pipeline)
 
         resumen_campus: dict[int, dict[str, int]] = {
             1: {"EXITO": 0, "ERROR": 0, "total": 0},
             2: {"EXITO": 0, "ERROR": 0, "total": 0},
         }
         por_accion: dict[str, dict[str, int]] = defaultdict(lambda: {"EXITO": 0, "ERROR": 0})
+        total_eventos = 0
 
-        for doc in documentos:
-            cid = int(doc["id_campus"])
-            res = str(doc["resultado"])
-            accion = str(doc["accion"])
-            if cid in resumen_campus and res in {"EXITO", "ERROR"}:
-                resumen_campus[cid][res] += 1
-                resumen_campus[cid]["total"] += 1
-                por_accion[accion][res] += 1
+        if filas_mongo is not None:
+            for fila in filas_mongo:
+                ident = fila.get("_id", {})
+                cid = int(ident.get("id_campus", 0))
+                res = str(ident.get("resultado", ""))
+                accion = str(ident.get("accion", "desconocida"))
+                conteo = int(fila.get("conteo", 0))
+                total_eventos += conteo
+                if cid in resumen_campus and res in {"EXITO", "ERROR"}:
+                    resumen_campus[cid][res] += conteo
+                    resumen_campus[cid]["total"] += conteo
+                    por_accion[accion][res] += conteo
+        else:
+            documentos = self._db.obtener_documentos("logs_auditoria", id_campus=campus_validado)
+            total_eventos = len(documentos)
+            for doc in documentos:
+                cid = int(doc["id_campus"])
+                res = str(doc["resultado"])
+                accion = str(doc["accion"])
+                if cid in resumen_campus and res in {"EXITO", "ERROR"}:
+                    resumen_campus[cid][res] += 1
+                    resumen_campus[cid]["total"] += 1
+                    por_accion[accion][res] += 1
 
-        total_eventos = len(documentos)
         total_errores = sum(info["ERROR"] for info in resumen_campus.values())
         tasa_incidencias = (
             round((total_errores / total_eventos) * 100.0, 2) if total_eventos > 0 else 0.0
@@ -360,9 +470,13 @@ class MongoAggregationService:
     ) -> dict[str, Any]:
         """Consolida los 4 pipelines de agregacion en un solo payload para reporteria."""
         campus_validado = self._validar_filtro_campus(id_campus)
+        estado_mongo = self._db.estado_conexion()
         return {
             "filtro_id_campus": campus_validado,
-            "estado_mongo": self._db.estado_conexion(),
+            "motor_ejecucion": (
+                "pymongo_aggregate" if self._db.usa_mongodb_real else "memory_fallback"
+            ),
+            "estado_mongo": estado_mongo,
             "puntualidad_entregas": self.calcular_tasa_puntualidad_por_campus(campus_validado),
             "carga_academica_materias": self.calcular_carga_academica_por_materia(campus_validado),
             "trafico_y_concurrencia_horaria": self.calcular_trafico_y_concurrencia_por_hora(

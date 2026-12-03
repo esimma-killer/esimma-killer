@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [
     { name = "Francisco Javier Sanchez Vallin" },
-    { name = "Gael Emiliano Nefarole Lopez" },
+    { name = "Gael Emiliano Nafarrate Lopez" },
     { name = "Angel Azael Fajardo Espino" },
 ]
 dependencies = [
@@ -20,6 +20,10 @@ dependencies = [
     "pydantic>=2.9.0,<3.0.0",
     "pydantic-settings>=2.6.0,<3.0.0",
     "pandas>=2.2.0,<3.0.0",
+    "PyJWT>=2.10.1,<3.0.0",
+    "bcrypt>=4.2.0,<6.0.0",
+    "pymongo>=4.10.1,<5.0.0",
+    "matplotlib>=3.9.2,<4.0.0",
 ]
 
 [project.optional-dependencies]

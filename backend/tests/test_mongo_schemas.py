@@ -92,6 +92,12 @@ def test_validacion_telemetria_accesos_y_eventos_entregas() -> None:
     with pytest.raises(ValidacionDominioError, match="hash_sha256"):
         validador.validar_documento("eventos_entregas", {**entrega_ok, "hash_sha256": "hash_corto"})
 
+    with pytest.raises(ValidacionDominioError, match="hash_sha256"):
+        validador.validar_documento("eventos_entregas", {**entrega_ok, "hash_sha256": "a" * 100})
+
+    with pytest.raises(ValidacionDominioError, match="vacio"):
+        validador.validar_documento("eventos_entregas", {**entrega_ok, "materia_clave": "   "})
+
     with pytest.raises(ValidacionDominioError, match="coleccion"):
         validador.validar_documento("coleccion_inexistente", {})
 
