@@ -283,7 +283,8 @@ class MockTareasRepository implements TareasRepository {
       estado: EstadoTarea.pendiente,
       esDemo: true,
     );
-    _tareas.add(tarea);
+    // Insertamos al inicio para que la tarea recien publicada sea la primera
+    _tareas.insert(0, tarea);
     return tarea;
   }
 

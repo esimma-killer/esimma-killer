@@ -210,6 +210,7 @@ void main() {
         final List<TareaApiModel> tareasAlumno = await repository.listarTareas(
           sesion: alumno,
         );
+        expect(tareasAlumno.first.idTarea, publicada.idTarea);
         final TareaApiModel tareaAlumno = tareasAlumno.firstWhere(
           (TareaApiModel item) => item.idTarea == publicada.idTarea,
         );
@@ -268,6 +269,7 @@ void main() {
       final List<TareaApiModel> tareas = await repository.listarTareas(
         sesion: docente,
       );
+      expect(tareas.first.idTarea, creada.idTarea);
       expect(
         tareas.map((TareaApiModel t) => t.idTarea),
         contains(creada.idTarea),

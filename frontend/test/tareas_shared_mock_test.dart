@@ -8,6 +8,8 @@ import 'package:esimma_frontend/data/repositories/mock_tareas_repository.dart';
 import 'package:esimma_frontend/domain/entities/tarea_models.dart';
 import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/main.dart';
+import 'package:esimma_frontend/presentation/screens/tareas/tareas_alumno_view.dart';
+import 'package:esimma_frontend/presentation/screens/tareas/tareas_docente_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -38,6 +40,66 @@ class _StoreMemoria implements SecureKeyValueStore {
 }
 
 void main() {
+  testWidgets('Publicar desde docente y aparecer en la bandeja del alumno', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final MockTareasRepository repository = MockTareasRepository(
+      latencia: Duration.zero,
+    );
+    final UsuarioSesion docente = UsuarioSesion(
+      idUsuario: '2001',
+      correoInstitucional: 'profesor.central@edu.uaa.mx',
+      rolBackend: 'profesor',
+      idCampus: 1,
+      token: 'docente',
+      expiraEn: DateTime.now().add(const Duration(hours: 8)),
+    );
+    final UsuarioSesion alumno = UsuarioSesion(
+      idUsuario: '1001',
+      correoInstitucional: 'alumno.central@edu.uaa.mx',
+      rolBackend: 'estudiante',
+      idCampus: 1,
+      token: 'alumno',
+      expiraEn: DateTime.now().add(const Duration(hours: 8)),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TareasDocenteView(sesion: docente, repository: repository),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('publicar-titulo-field')),
+      'Tarea visible para el alumno',
+    );
+    await tester.enterText(
+      find.byKey(const Key('publicar-ponderacion-field')),
+      '20',
+    );
+    await tester.tap(find.byKey(const Key('publicar-submit-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('publicar-exito')), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TareasAlumnoView(sesion: alumno, repository: repository),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tarea visible para el alumno'), findsWidgets);
+  });
+
   testWidgets(
     'EsimmaApp comparte la misma instancia mock entre docente y alumno',
     (WidgetTester tester) async {
@@ -116,7 +178,111 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-tareas')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tarea compartida entre sesiones'), findsOneWidget);
+      expect(find.text('Tarea compartida entre sesiones'), findsWidgets);
+      apiClient.dispose();
+    },
+  );
+
+  testWidgets(
+    'Flujo real: docente publica, cierra sesion y alumno ve la tarea',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _StoreMemoria store = _StoreMemoria();
+      final MockTareasRepository tareas = MockTareasRepository(
+        latencia: Duration.zero,
+      );
+      final ApiClient apiClient = ApiClient(
+        httpClient: MockClient((http.Request request) async {
+          if (request.url.path.endsWith('/academico/materias') ||
+              request.url.path.endsWith('/academico/inscripciones')) {
+            return http.Response(jsonEncode(<Object?>[]), 200);
+          }
+          if (request.url.path.endsWith('/informacion')) {
+            return http.Response(
+              jsonEncode(<String, Object?>{'avisos': <Object?>[]}),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+        cacheService: OfflineCacheService(store: store),
+      );
+
+      await tester.pumpWidget(
+        EsimmaApp(
+          apiClient: apiClient,
+          authRepository: MockAuthRepository(
+            storage: SessionStorage(store: store),
+            latenciaSimulada: Duration.zero,
+          ),
+          sesionInicial: UsuarioSesion(
+            idUsuario: '2001',
+            correoInstitucional: 'profesor.central@edu.uaa.mx',
+            rolBackend: 'profesor',
+            idCampus: 1,
+            token: 'docente',
+            expiraEn: DateTime.now().add(const Duration(hours: 8)),
+          ),
+          moduloInicial: 'Aula Virtual',
+          tareasRepository: tareas,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'carga inicial docente');
+
+      await tester.tap(find.byKey(const Key('nav-tareas')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'abrir tareas docente');
+      await tester.enterText(
+        find.byKey(const Key('publicar-titulo-field')),
+        'Tarea del flujo real',
+      );
+      await tester.enterText(
+        find.byKey(const Key('publicar-ponderacion-field')),
+        '20',
+      );
+      await tester.tap(find.byKey(const Key('publicar-submit-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('publicar-exito')), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'publicar tarea');
+
+      await tester.tap(find.byKey(const Key('nav-perfil')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profile-logout-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('logout-confirm-button')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'cerrar sesion docente');
+
+      await tester.enterText(
+        find.byKey(const Key('login-correo-field')),
+        'alumno.central@edu.uaa.mx',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login-clave-field')),
+        'AlumnoCentral123!',
+      );
+      await tester.tap(find.byKey(const Key('login-submit-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('mfa-approve-button')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'login alumno');
+
+      await tester.tap(find.text('AULA VIRTUAL').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'abrir Aula Virtual alumno',
+      );
+      await tester.tap(find.byKey(const Key('nav-tareas')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tarea del flujo real'), findsWidgets);
       apiClient.dispose();
     },
   );

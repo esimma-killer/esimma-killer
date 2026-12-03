@@ -79,10 +79,10 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
     }
   }
 
-  // Agrega al estado la tarea recien publicada
+  // Agrega al inicio la tarea recien publicada para que quede visible
   void _agregarTarea(TareaApiModel tarea) {
     setState(() {
-      _tareas = <TareaApiModel>[..._tareas, tarea];
+      _tareas = <TareaApiModel>[tarea, ..._tareas];
     });
   }
 

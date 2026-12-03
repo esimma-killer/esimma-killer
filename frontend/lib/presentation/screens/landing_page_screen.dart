@@ -1586,18 +1586,22 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
           ),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Text(
-              'BUSCAR EDIFICIO / TRAMITE',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: isDark
-                    ? AppColors.darkTextSecondary
-                    : AppColors.lightTextSecondary,
+            Expanded(
+              child: Text(
+                'BUSCAR EDIFICIO / TRAMITE',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.lightTextSecondary,
+                ),
               ),
             ),
+            const SizedBox(width: 6),
             Icon(
               Icons.search,
               size: 16,
