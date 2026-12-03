@@ -10,7 +10,7 @@ import '../../widgets/tareas/calificar_entrega_form.dart';
 import '../../widgets/tareas/publicar_tarea_form.dart';
 import '../../widgets/tareas/tareas_empty_state.dart';
 import '../../widgets/tareas/tareas_visuals.dart';
-import 'calificaciones_alumno_view.dart';
+import 'acta_docente_view.dart';
 
 // Secciones del modulo docente
 enum SeccionDocenteTareas { publicar, revisar, calificaciones }
@@ -37,7 +37,6 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
   String? _error;
   List<TareaApiModel> _tareas = <TareaApiModel>[];
   List<EntregaApiModel> _entregas = <EntregaApiModel>[];
-  List<CalificacionApiModel> _calificaciones = <CalificacionApiModel>[];
   SeccionDocenteTareas _seccion = SeccionDocenteTareas.publicar;
 
   @override
@@ -60,8 +59,6 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
       );
       final List<EntregaApiModel> entregas = await widget.repository
           .listarEntregas(sesion: widget.sesion);
-      final List<CalificacionApiModel> calificaciones = await widget.repository
-          .listarCalificaciones(sesion: widget.sesion);
       if (!mounted) {
         return;
       }
@@ -69,7 +66,6 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
         _cargando = false;
         _tareas = tareas;
         _entregas = entregas;
-        _calificaciones = calificaciones;
       });
     } catch (_) {
       if (!mounted) {
@@ -112,6 +108,7 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
           return widget.repository.calificarEntrega(
             sesion: widget.sesion,
             idTarea: tarea.idTarea,
+            idEntrega: entrega.idEntrega,
             calificacion: nota,
             retroalimentacion: retroalimentacion,
           );
@@ -319,9 +316,10 @@ class _TareasDocenteViewState extends State<TareasDocenteView> {
       case SeccionDocenteTareas.revisar:
         return _buildRevision(theme);
       case SeccionDocenteTareas.calificaciones:
-        return CalificacionesAlumnoView(
-          calificaciones: _calificaciones,
-          onActualizar: _cargarDatos,
+        return ActaDocenteView(
+          tareas: _tareas,
+          entregas: _entregas,
+          onCalificar: _abrirCalificar,
         );
     }
   }
@@ -405,9 +403,9 @@ class _EntregaRevisionCard extends StatelessWidget {
         : AppColors.lightTextSecondary;
     final Color puntualidadColor =
         revision.entrega.estadoPuntualidad == EstadoPuntualidad.aTiempo
-        ? AppColors.statusActive
-        : AppColors.statusError;
-    final bool calificada = revision.tarea.calificacion != null;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
+    final bool calificada = revision.entrega.calificacion != null;
 
     return Card(
       key: ValueKey<String>('docente-entrega-${revision.entrega.idEntrega}'),
@@ -475,16 +473,44 @@ class _EntregaRevisionCard extends StatelessWidget {
                     color: textSecondary,
                   ),
                 ),
+                Text(
+                  'Entrega: ${revision.entrega.idEntrega}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: textSecondary,
+                  ),
+                ),
                 if (calificada)
                   Text(
-                    'Calificacion: ${revision.tarea.calificacion!.toStringAsFixed(1)}',
+                    'Calificacion: ${revision.entrega.calificacion!.toStringAsFixed(1)}',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.statusActive,
+                      color: AppColors.statusActiveFor(theme.brightness),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
               ],
             ),
+            if (revision.entrega.archivoUrl.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.link_outlined,
+                    size: 15,
+                    color: textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: SelectableText(
+                      revision.entrega.archivoUrl,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,

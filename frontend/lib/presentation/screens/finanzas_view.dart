@@ -229,15 +229,17 @@ class _FinanzasViewState extends State<FinanzasView> {
       context: context,
       builder: (BuildContext dialogContext) {
         final bool aprobado = pago.estaAprobado;
+        final Brightness brightness = Theme.of(dialogContext).brightness;
+        final Color colorEstado = aprobado
+            ? AppColors.statusActiveFor(brightness)
+            : AppColors.statusErrorFor(brightness);
         return AlertDialog(
           key: const Key('pago-resultado'),
           title: Row(
             children: <Widget>[
               Icon(
                 aprobado ? Icons.check_circle_outline : Icons.error_outline,
-                color: aprobado
-                    ? AppColors.statusActive
-                    : AppColors.statusError,
+                color: colorEstado,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -261,22 +263,24 @@ class _FinanzasViewState extends State<FinanzasView> {
                 const SizedBox(height: 10),
                 Text(
                   pago.motivoRechazo!,
-                  style: const TextStyle(color: AppColors.statusError),
+                  style: TextStyle(color: colorEstado),
                 ),
               ],
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.statusWarning.withValues(alpha: 0.12),
+                  color: AppColors.statusWarningFor(
+                    brightness,
+                  ).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
+                child: Text(
                   'SIMULADO',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.statusWarning,
+                    color: AppColors.statusWarningFor(brightness),
                   ),
                 ),
               ),
@@ -453,8 +457,8 @@ class _FinanzasViewState extends State<FinanzasView> {
                         Text(
                           _error!,
                           key: const Key('pago-error'),
-                          style: const TextStyle(
-                            color: AppColors.statusError,
+                          style: TextStyle(
+                            color: AppColors.statusErrorFor(theme.brightness),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -610,8 +614,8 @@ class _PagoCard extends StatelessWidget {
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
     final Color color = pago.estaAprobado
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
 
     return Card(
       key: ValueKey<String>('pago-card-${pago.folio}'),
@@ -650,7 +654,7 @@ class _PagoCard extends StatelessWidget {
                     Text(
                       pago.motivoRechazo!,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: AppColors.statusError,
+                        color: AppColors.statusErrorFor(theme.brightness),
                       ),
                     ),
                 ],

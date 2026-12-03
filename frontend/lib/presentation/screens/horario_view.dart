@@ -11,12 +11,14 @@ class HorarioView extends StatelessWidget {
   final UsuarioSesion sesion;
   final List<MateriaApiModel> materias;
   final String periodo;
+  final List<BloqueHorario>? bloquesApi;
 
   const HorarioView({
     super.key,
     required this.sesion,
     required this.materias,
     required this.periodo,
+    this.bloquesApi,
   });
 
   @override
@@ -26,10 +28,10 @@ class HorarioView extends StatelessWidget {
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
-    final List<BloqueHorario> bloques = HorarioRepository.obtenerHorario(
-      materias: materias,
-      sesion: sesion,
-    );
+    final List<BloqueHorario> bloques =
+        bloquesApi?.isNotEmpty == true
+        ? bloquesApi!
+        : HorarioRepository.obtenerHorario(materias: materias, sesion: sesion);
 
     return SingleChildScrollView(
       key: const Key('horario-view'),
@@ -66,7 +68,7 @@ class HorarioView extends StatelessWidget {
                       'Cuando existan materias inscritas para tu campus, apareceran en tu horario semanal.',
                 )
               else ...<Widget>[
-                _buildLeyenda(context),
+                _buildLeyenda(context, bloques.length),
                 const SizedBox(height: 14),
                 LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
@@ -135,7 +137,7 @@ class HorarioView extends StatelessWidget {
   }
 
   // Leyenda con el dia actual resaltado
-  Widget _buildLeyenda(BuildContext context) {
+  Widget _buildLeyenda(BuildContext context, int totalClases) {
     final ThemeData theme = Theme.of(context);
     final int hoy = DateTime.now().weekday;
     final String nombreHoy = hoy >= 1 && hoy <= 5
@@ -160,18 +162,11 @@ class HorarioView extends StatelessWidget {
           ),
         ),
         Text(
-          '${_totalClases()} clases en la semana',
+          '$totalClases clases en la semana',
           style: theme.textTheme.labelSmall,
         ),
       ],
     );
-  }
-
-  int _totalClases() {
-    return HorarioRepository.obtenerHorario(
-      materias: materias,
-      sesion: sesion,
-    ).length;
   }
 
   // Tarjeta de un bloque horario

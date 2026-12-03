@@ -30,6 +30,7 @@ abstract class TareasRepository {
   Future<TareaApiModel> calificarEntrega({
     required UsuarioSesion sesion,
     required String idTarea,
+    String? idEntrega,
     required double calificacion,
     required String retroalimentacion,
   });

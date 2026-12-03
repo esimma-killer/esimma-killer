@@ -69,6 +69,38 @@ class HorarioRepository {
     '18:40',
   ];
 
+  // Construye el horario semanal a partir de los bloques devueltos por el backend
+  static List<BloqueHorario> desdeJson(List<Map<String, dynamic>> items) {
+    final List<BloqueHorario> bloques = <BloqueHorario>[];
+    for (final Map<String, dynamic> item in items) {
+      final String diaRaw = (item['dia'] ?? '').toString().toUpperCase();
+      final DiaHorario? dia = switch (diaRaw) {
+        'LUNES' => DiaHorario.lunes,
+        'MARTES' => DiaHorario.martes,
+        'MIERCOLES' || 'MIÉRCOLES' => DiaHorario.miercoles,
+        'JUEVES' => DiaHorario.jueves,
+        'VIERNES' => DiaHorario.viernes,
+        _ => null,
+      };
+      if (dia == null) {
+        continue;
+      }
+      bloques.add(
+        BloqueHorario(
+          materiaClave: (item['materia_clave'] ?? '').toString(),
+          materiaNombre: (item['materia_nombre'] ?? '').toString(),
+          dia: dia,
+          horaInicio: (item['hora_inicio'] ?? '').toString(),
+          horaFin: (item['hora_fin'] ?? '').toString(),
+          aula: (item['aula'] ?? '').toString(),
+          docente: (item['docente'] ?? '').toString(),
+          idCampus: (item['id_campus'] as num?)?.toInt() ?? 1,
+        ),
+      );
+    }
+    return bloques;
+  }
+
   // Construye el horario semanal a partir de las materias del campus de la sesion
   static List<BloqueHorario> obtenerHorario({
     required List<MateriaApiModel> materias,

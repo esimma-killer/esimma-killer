@@ -1,7 +1,7 @@
-# Pulido frontend: navegacion, UX y lenguaje tecnico (Issue #50)
+# Pulido frontend completo: navegacion, modulos academicos y lenguaje (Issue #50)
 
 **Proyecto:** E-SIIMA Killer (E-SIIMA 3) - UAA
-**Rama:** `fix/pulido-frontend-ux-lenguaje-issue-50` (desde `dev`)
+**Rama:** `fix/pulido-frontend-ux-lenguaje-issue-50`
 **Fecha:** 3 de diciembre de 2026
 **Issue:** #50 - `[PULIDO FRONTEND] Cerrar brechas de UX, navegacion y lenguaje tecnico`
 **Referencia:** `AUDITORIA_FRONTEND_LUMENUAA.md`
@@ -10,115 +10,110 @@
 
 ## 1. Resumen
 
-Se atendio la primera iteracion del pulido priorizando que ningun boton visible abra una pantalla equivocada y que la interfaz deje de exponer arquitectura interna. Ademas se conectaron los modulos de Inscripciones, Finanzas, Horario y Kardex, y se convirtio E-SIIMA en un hub accionable.
+Se completo el pulido derivado de la auditoria de LumenUAA. La aplicacion ya no abre Aula Virtual en Inicio por error, expone lenguaje institucional en lugar de terminos tecnicos, conecta Tareas, Calificaciones, Horario, Inscripciones y Finanzas al backend real, agrega notificaciones, acta docente, panel de analitica y rutas URL con navegacion atras del navegador.
 
-**Resultado:** `flutter analyze --no-pub` sin observaciones y `flutter test` con **121/121** pruebas aprobadas.
+**Resultado:** `flutter analyze --no-pub` sin observaciones, `flutter test` con **125/125** pruebas, `pytest` con **104/104** pruebas ejecutadas (3 integraciones que requieren PostgreSQL real quedan omitidas) y cobertura backend **92.36%**.
 
 ---
 
 ## 2. Navegacion y acciones muertas (C-01, A-01, A-02, C-10)
 
-- Se creo `NavegacionPortal` (`lib/core/navigation/destinos_app.dart`) con un mapa tipado de acciones a `DestinoAula`.
-- Las acciones de Landing Page ahora:
-  1. Abren el modulo real (`Inscripciones`, `Finanzas`, `Horario`, `Kardex`, `Tareas`, `Perfil`, `Cursos`).
-  2. Abren la biblioteca institucional en el navegador externo (`https://biblioteca.uaa.mx/`).
-  3. Muestran un dialogo `Proximamente` cuando el modulo no existe.
-- Ya no se abre el dashboard en Inicio para cualquier accion.
-- Se agrego confirmacion unica de cierre de sesion en Landing, Aula Virtual y E-SIIMA.
-- El menu de cuenta del dashboard ahora incluye `Cerrar sesion`.
+- `NavegacionPortal` (`lib/core/navigation/destinos_app.dart`) resuelve cada accion del portal a un modulo real, a la biblioteca institucional o a un aviso `Proximamente`.
+- Biblioteca Digital abre `https://biblioteca.uaa.mx/` con `url_launcher`.
+- Confirmacion unica de cierre de sesion en Landing, Aula Virtual y E-SIIMA; el menu de cuenta incluye `Cerrar sesion`.
+- El campus del portal avisa cuando difiere del campus de la sesion.
 
-## 3. Aula Virtual con vida (C-02, C-03, C-04, C-07, C-08)
+## 3. Aula Virtual completa
 
 ### Inicio por rol
-- Panel con indicadores distintos para alumno (tareas pendientes, materias inscritas, promedio) y docente (tareas publicadas, entregas por calificar, grupos).
-- Accesos rapidos reales a Inscribirme, Pagar colegiatura, Mi horario, Kardex, Mis tareas, Publicar tarea y Revisar entregas.
-- Las tarjetas de resumen cambian por rol.
+- Alumno: tareas pendientes, materias inscritas, promedio y accesos rapidos.
+- Docente: tareas publicadas, entregas por calificar, grupos y accesos rapidos.
+- Coordinador: mismas metricas docentes y acceso al panel de analitica.
 
 ### Inscripciones
-- Catalogo con busqueda, filtros `Mi campus`, `Con cupo` y `Todas`.
-- Detalle de cupo, creditos y prerrequisitos.
-- Seccion `Mi carga academica`.
-- Confirmacion con folio y cupo restante contra `POST /api/v1/academico/inscripciones`.
-- Errores del backend mostrados en dialogo.
+- Catalogo con busqueda, filtros, cupo, prerrequisitos y carga academica.
+- Alta contra `POST /api/v1/academico/inscripciones` con folio y cupo restante.
+- El backend valida que un alumno solo pueda inscribirse a si mismo.
 
 ### Finanzas
-- Resumen de total pagado, movimientos aprobados y rechazados.
-- Formulario de pago simulado (concepto, monto y referencia) contra `POST /api/v1/pagos`.
-- Resultado con folio, estatus y motivo de rechazo.
-- Historial de pagos del alumno autenticado.
-- Etiqueta visible `SIMULADO`.
+- Estado de cuenta, pago simulado contra `POST /api/v1/pagos`, resultado con folio y motivo de rechazo, historial de movimientos.
 
-### Horario
-- Vista semanal de escritorio y lista por dia en movil/tablet.
-- Dia actual resaltado, aula, docente, clave y rango horario.
-- Construido de forma consistente desde la carga academica; se identifica como horario de referencia del periodo.
+### Tareas y calificaciones reales
+- Nuevos endpoints backend:
+  - `GET/POST /api/v1/academico/tareas`
+  - `GET /api/v1/academico/entregas`
+  - `POST /api/v1/academico/entregas/{id_entrega}/calificar`
+  - `GET /api/v1/academico/calificaciones`
+- `TareasApiRepository` reemplaza el mock en la aplicacion real.
+- El alumno entrega por URL o texto; el docente revisa, ve la URL, califica por entrega y guarda retroalimentacion por alumno.
+- El backend valida fecha futura, ponderacion, rango de calificacion y pertenencia de la entrega.
+
+### Horario real
+- Nuevo endpoint `GET /api/v1/academico/horarios`, consumido por el dashboard con respaldo local si no responde.
 
 ### Kardex
-- Promedio general, creditos aprobados e inscritos, porcentaje de avance.
-- Materias del periodo con calificacion o estado `En curso`.
-- Historial de calificaciones por periodo.
+- Promedio, creditos aprobados/inscritos, avance e historial por periodo desde `/academico/calificaciones`.
+
+### Acta docente
+- Pestana `Calificaciones` de Tareas convertida en acta por tarea: entregas, calificadas, pendientes y captura directa por alumno.
+
+### Analitica para coordinador
+- Nueva seccion `Analitica` con indicadores y graficas PNG de `/analitica/metricas` y `/analitica/graficas/{tipo}`.
 
 ### E-SIIMA
-- Hub con tarjetas accionables a Inscripciones, Finanzas, Horario y Kardex.
-- Estados `Disponible` y `Proximamente`.
-- Corregido el calculo de ancho para dos columnas reales en escritorio.
+- Hub accionable a Inscripciones, Finanzas, Horario, Kardex y Analitica; Tramites y Puntos humanistas como `Proximamente`.
 
-## 4. Lenguaje tecnico (seccion 14 de la auditoria)
+## 4. Notificaciones
 
-Se eliminaron de textos visibles:
+- Campana con contador en el encabezado.
+- Panel con tareas por entregar, entregas por calificar y avisos del campus.
+- Navegacion directa al modulo correspondiente y detalle de avisos.
+
+## 5. Rutas URL y deep links
+
+- Rutas con hash: `/#/portal`, `/#/aula/inicio`, `/#/aula/tareas`, `/#/aula/inscripciones`, `/#/aula/finanzas`, `/#/aula/horario`, `/#/aula/kardex`, `/#/aula/analitica`, `/#/siima`.
+- Refrescar la pagina conserva la seccion.
+- El boton atras/adelante del navegador actualiza la pantalla.
+- Validado en navegador real con recarga directa en `/#/aula/horario`.
+
+## 6. Lenguaje tecnico
+
+Eliminados de textos visibles: `Shard`, `Nodo`, `PostgreSQL`, `MongoDB`, `API`, `JWT`, `hash`, `cache`, `Demo`, `mock`, `fragmentacion`, `id_campus` y terminos equivalentes.
+
+Cambios representativos:
 
 | Antes | Ahora |
 |---|---|
 | `Campus Central - Shard 1` | `Campus Central` |
 | `Datos en cache` | `Datos guardados` |
-| `Cache offline` | `Datos guardados` |
 | `Docente (profesor)` | `Docente` |
-| `Hash de integridad` / hash SHA-256 | `Folio de entrega` |
-| `Demo` en tareas y login | Eliminado / `Verificacion` |
-| `La API de materias...` | `La informacion del docente titular esta en actualizacion.` |
-| `Verifica que la API este activa` | `Verifica tu conexion e intenta nuevamente.` |
-| `particionamiento por id_campus` | `Distribucion por campus` |
-| Filas `Shard` en Perfil | Eliminadas |
+| `Hash de integridad` | `Folio de entrega` |
+| `Demo` | Eliminado |
+| `particionamiento por id_campus` | `organizacion de datos por campus` |
 
-Se eliminaron `campus_status_card.dart` y `campus_repository.dart` por ser codigo muerto con fugas de arquitectura.
+Se eliminaron `campus_status_card.dart` y `campus_repository.dart`. Se agrego una prueba que falla si aparece un termino prohibido en la UI.
 
-Se agrego una prueba que recorre los textos del shell y falla si aparece un termino prohibido.
+## 7. Validaciones y contraste
 
-## 5. Campus y portal (C-09)
+- Publicar tarea: selector de fecha, limites de longitud y validacion de suma de ponderaciones por materia.
+- Entrega: validacion de URL `http/https`.
+- Pago: monto > 0, referencia obligatoria y resultado aprobado/rechazado.
+- Inscripcion: cupo, campus, prerrequisitos y errores del backend.
+- Colores de estado con variantes de contraste AA en modo oscuro para tareas, acta, kardex, finanzas y calificaciones.
 
-- El selector de campus sigue filtrando el contenido publico del portal.
-- Si el campus elegido difiere del campus de la sesion, se muestra un aviso indicando que Aula Virtual conserva el campus de la sesion.
-
-## 6. Archivos principales
-
-- `core/navigation/destinos_app.dart`
-- `core/navigation/enlaces_externos.dart`
-- `presentation/screens/inscripciones_view.dart`
-- `presentation/screens/finanzas_view.dart`
-- `presentation/screens/horario_view.dart`
-- `presentation/screens/kardex_view.dart`
-- `presentation/widgets/inicio_rol_panel.dart`
-- `presentation/widgets/dialogos_portal.dart`
-- `presentation/screens/dashboard_screen.dart`
-- `presentation/screens/landing_page_screen.dart`
-- `presentation/screens/siima_placeholder_screen.dart`
-- `main.dart`
-- `pubspec.yaml` (`url_launcher`)
-
-## 7. Pruebas
+## 8. Pruebas
 
 - `flutter analyze --no-pub`: sin observaciones.
-- `flutter test`: **121/121** aprobadas.
-- Nuevas pruebas:
-  - `test/navegacion_destinos_test.dart`
-  - Navegacion a Inscripciones, Finanzas, Horario y Kardex en `dashboard_screen_test.dart`.
-  - Ausencia de terminos tecnicos en textos visibles.
+- `flutter test`: **125/125**.
+- `pytest`: **104 passed, 3 skipped**, cobertura **92.36%**.
+- `ruff check` y `ruff format --check`: sin observaciones.
+- `bandit -c pyproject.toml -r src/`: sin hallazgos.
+- Build Web release y build Linux desktop release correctos.
 
-## 8. Pendientes para siguientes iteraciones
+## 9. Pendientes reales
 
-- Conectar Tareas y Calificaciones al backend real (issue #29).
-- Endpoint de horarios y acta docente.
-- Centro de notificaciones.
-- Deep links / rutas URL.
-- Contraste AA de colores de estado en modo oscuro.
-- Perfil ampliado y edicion de datos.
+- Persistencia de notificaciones leidas y envio push.
+- Carga de archivos binarios para entregas (hoy URL o texto).
+- Horarios y actas provenientes de un modulo administrativo formal.
+- Autenticacion de docentes contra su carga academica real.
+- Pruebas de carga del nuevo modulo de tareas a mayor volumen.

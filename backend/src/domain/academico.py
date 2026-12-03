@@ -356,10 +356,26 @@ class Tarea:
         """Peso porcentual sobre la calificacion."""
         return self._ponderacion
 
+    @property
+    def descripcion(self) -> str:
+        """Descripcion o instrucciones de la actividad."""
+        return self._descripcion
+
     def esta_vencida(self, fecha_referencia: datetime | None = None) -> bool:
         """Determina si la fecha de referencia supera la fecha limite."""
         referencia = fecha_referencia or datetime.now(UTC)
         return referencia > self._fecha_limite
+
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve la representacion estructurada de la tarea."""
+        return {
+            "id_tarea": self._id_tarea,
+            "materia_clave": self._materia_clave,
+            "titulo": self._titulo,
+            "descripcion": self._descripcion,
+            "fecha_limite": self._fecha_limite.isoformat(),
+            "ponderacion": self._ponderacion,
+        }
 
 
 class Entrega:
@@ -390,6 +406,26 @@ class Entrega:
     def id_entrega(self) -> str:
         """Identificador de la entrega."""
         return self._id_entrega
+
+    @property
+    def tarea(self) -> Tarea:
+        """Tarea asociada a la entrega."""
+        return self._tarea
+
+    @property
+    def alumno_matricula(self) -> str:
+        """Matricula del alumno que realizo la entrega."""
+        return self._alumno_matricula
+
+    @property
+    def archivo_url(self) -> str:
+        """URL del archivo entregado."""
+        return self._archivo_url
+
+    @property
+    def fecha_entrega(self) -> datetime:
+        """Fecha y hora en que se registro la entrega."""
+        return self._fecha_entrega
 
     @property
     def hash_sha256(self) -> str:

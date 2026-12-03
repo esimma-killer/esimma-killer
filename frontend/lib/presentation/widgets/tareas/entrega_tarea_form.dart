@@ -54,6 +54,18 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
       });
       return;
     }
+    if (url.isNotEmpty) {
+      final Uri? uri = Uri.tryParse(url);
+      if (uri == null ||
+          !uri.hasScheme ||
+          (uri.scheme != 'http' && uri.scheme != 'https') ||
+          uri.host.isEmpty) {
+        setState(() {
+          _error = 'La URL debe iniciar con http:// o https:// y ser valida.';
+        });
+        return;
+      }
+    }
 
     setState(() {
       _cargando = true;
@@ -189,7 +201,7 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
             _error,
             key: const Key('entrega-error-text'),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.statusError,
+              color: AppColors.statusErrorFor(theme.brightness),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -242,9 +254,9 @@ class _EntregaTareaFormState extends State<EntregaTareaForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Icon(
+        Icon(
           Icons.check_circle_outline,
-          color: AppColors.statusActive,
+          color: AppColors.statusActiveFor(theme.brightness),
           size: 32,
         ),
         const SizedBox(height: 10),

@@ -220,8 +220,8 @@ class _PromedioKardexCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color color = promedio >= 6
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
     return Card(
       key: const Key('kardex-promedio'),
       child: Padding(
@@ -337,9 +337,9 @@ class _MateriaKardexCard extends StatelessWidget {
     final bool calificada = calificacion != null;
     final Color color = calificada
         ? (calificacion!.aprobada
-              ? AppColors.statusActive
-              : AppColors.statusError)
-        : AppColors.statusWarning;
+              ? AppColors.statusActiveFor(theme.brightness)
+              : AppColors.statusErrorFor(theme.brightness))
+        : AppColors.statusWarningFor(theme.brightness);
 
     return Card(
       key: ValueKey<String>('kardex-materia-${inscripcion.materiaClave}'),
@@ -433,8 +433,8 @@ class _HistorialCard extends StatelessWidget {
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
     final Color color = calificacion.aprobada
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
     return Card(
       key: ValueKey<String>(
         'kardex-historial-${calificacion.materiaClave}-${calificacion.periodo}',

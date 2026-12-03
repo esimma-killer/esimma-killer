@@ -9,6 +9,7 @@ enum DestinoAula {
   finanzas,
   horario,
   kardex,
+  analitica,
   perfil,
   siima,
 }
@@ -35,6 +36,8 @@ extension DestinoAulaEtiqueta on DestinoAula {
         return 'Horario';
       case DestinoAula.kardex:
         return 'Kardex';
+      case DestinoAula.analitica:
+        return 'Analitica';
       case DestinoAula.perfil:
         return 'Perfil';
       case DestinoAula.siima:
@@ -125,6 +128,9 @@ class NavegacionPortal {
     }
     if (clave.contains('aviso')) {
       return DestinoAula.inicio;
+    }
+    if (clave.contains('analitica') || clave.contains('indicador')) {
+      return DestinoAula.analitica;
     }
     if (clave.contains('perfil')) {
       return DestinoAula.perfil;

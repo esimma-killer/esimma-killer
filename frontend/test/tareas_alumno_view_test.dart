@@ -46,6 +46,7 @@ class _RepositorioError implements TareasRepository {
   Future<TareaApiModel> calificarEntrega({
     required UsuarioSesion sesion,
     required String idTarea,
+    String? idEntrega,
     required double calificacion,
     required String retroalimentacion,
   }) {
@@ -173,7 +174,7 @@ void main() {
     expect(find.byKey(const Key('tarea-detail-panel')), findsOneWidget);
     expect(
       find.text(
-        'Distribucion por campus y explicacion de la postura CAP del sistema.',
+        'Documenta la organizacion distribuida de la informacion academica por campus.',
       ),
       findsOneWidget,
     );

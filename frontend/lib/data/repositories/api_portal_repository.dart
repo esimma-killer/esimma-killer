@@ -724,6 +724,48 @@ class ApiPortalRepository {
     );
   }
 
+  // Consulta el horario semanal de referencia del campus
+  Future<RespuestaApi<List<Map<String, dynamic>>>> listarHorarios({
+    int? idCampus,
+  }) {
+    final Map<String, String>? query = idCampus == null
+        ? null
+        : <String, String>{'id_campus': idCampus.toString()};
+    return _apiClient.getConCache<List<Map<String, dynamic>>>(
+      ruta: '/academico/horarios',
+      queryParameters: query,
+      claveCache: idCampus == null
+          ? 'horarios_todos'
+          : 'horarios_campus_$idCampus',
+      parser: (Object? json) {
+        if (json is List<dynamic>) {
+          return json.whereType<Map<String, dynamic>>().toList();
+        }
+        return <Map<String, dynamic>>[];
+      },
+    );
+  }
+
+  // Consulta las metricas consolidadas de analitica institucional
+  Future<Map<String, dynamic>> obtenerMetricasAnalitica({int? idCampus}) async {
+    final Object? json = await _apiClient.getJson(
+      '/analitica/metricas',
+      queryParameters: idCampus == null
+          ? null
+          : <String, String>{'id_campus': idCampus.toString()},
+    );
+    if (json is Map<String, dynamic>) {
+      return json;
+    }
+    return <String, dynamic>{};
+  }
+
+  // Construye la URL de una grafica PNG protegida por el token de la sesion
+  String urlGraficaAnalitica(String tipo, {int? idCampus}) {
+    final String campus = idCampus == null ? '' : '&id_campus=$idCampus';
+    return '${_apiClient.baseUrl}/analitica/graficas/$tipo?formato=png$campus';
+  }
+
   // Registra un pago simulado en POST /api/v1/pagos y devuelve el folio y estatus
   Future<PagoApiModel> procesarPago({
     required String folio,

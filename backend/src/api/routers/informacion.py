@@ -41,8 +41,8 @@ def obtener_informacion_institucional() -> InformacionInstitucionalResponse:
             ),
             AvisoInstitucionalModel(
                 id_aviso="AVI-2026-02",
-                titulo="Cierre de Entregas de Fin de Ciclo sin Saturacion",
-                resumen="Las entregas se enrutan por id_campus con verificacion SHA-256.",
+                titulo="Cierre de Entregas de Fin de Ciclo",
+                resumen="Las entregas se organizan por campus con verificacion de integridad.",
                 id_campus=2,
                 fecha_publicacion="2026-11-14",
             ),

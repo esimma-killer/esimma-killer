@@ -216,6 +216,23 @@ void main() {
           200,
         );
       }
+      if (request.url.path.endsWith('/academico/tareas') ||
+          request.url.path.endsWith('/academico/entregas') ||
+          request.url.path.endsWith('/academico/calificaciones') ||
+          request.url.path.endsWith('/academico/horarios') ||
+          request.url.path.endsWith('/pagos')) {
+        return http.Response(jsonEncode(<Object?>[]), 200);
+      }
+      if (request.url.path.endsWith('/analitica/metricas')) {
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'puntualidad_entregas': <Object?>[],
+            'carga_academica_materias': <Object?>[],
+            'auditoria_e_incidencias': <String, Object?>{},
+          }),
+          200,
+        );
+      }
       return http.Response('Not found', 404);
     });
   }
@@ -890,6 +907,73 @@ void main() {
         expect(find.byKey(const Key('kardex-view')), findsOneWidget);
         expect(tester.takeException(), isNull);
 
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'El coordinador accede al panel de analitica institucional',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            sesion: crearSesionAlumno(
+              correo: 'coordinador@edu.uaa.mx',
+              rol: 'coordinador',
+            ),
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav-analitica')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('analitica-view')), findsOneWidget);
+        expect(find.text('Analitica institucional'), findsOneWidget);
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'Abre el panel de notificaciones con tareas y avisos',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('dashboard-notifications-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('notificaciones-panel')), findsOneWidget);
+        expect(find.text('Notificaciones'), findsOneWidget);
+        expect(find.text('Periodo de Inscripciones 2026-2'), findsWidgets);
         apiClient.dispose();
       },
     );

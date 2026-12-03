@@ -34,4 +34,18 @@ class AppColors {
   static const Color statusActive = Color(0xFF246A4B);
   static const Color statusWarning = Color(0xFF3E5C8A);
   static const Color statusError = Color(0xFF923434);
+
+  // Variantes de estado con contraste AA sobre superficies oscuras
+  static const Color darkStatusActive = Color(0xFF7FD6A6);
+  static const Color darkStatusWarning = Color(0xFFF2C14E);
+  static const Color darkStatusError = Color(0xFFF29B9B);
+
+  static Color statusActiveFor(Brightness brightness) =>
+      brightness == Brightness.dark ? darkStatusActive : statusActive;
+
+  static Color statusWarningFor(Brightness brightness) =>
+      brightness == Brightness.dark ? darkStatusWarning : statusWarning;
+
+  static Color statusErrorFor(Brightness brightness) =>
+      brightness == Brightness.dark ? darkStatusError : statusError;
 }

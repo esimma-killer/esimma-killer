@@ -125,8 +125,8 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
         : AppColors.lightTextSecondary;
     final Color puntualidadColor =
         widget.entrega.estadoPuntualidad == EstadoPuntualidad.aTiempo
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -232,7 +232,7 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
             _error,
             key: const Key('calificar-error-text'),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.statusError,
+              color: AppColors.statusErrorFor(theme.brightness),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -274,9 +274,9 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const Icon(
+        Icon(
           Icons.check_circle_outline,
-          color: AppColors.statusActive,
+          color: AppColors.statusActiveFor(theme.brightness),
           size: 32,
         ),
         const SizedBox(height: 10),
@@ -288,7 +288,9 @@ class _CalificarEntregaFormState extends State<CalificarEntregaForm> {
         ),
         const SizedBox(height: 6),
         Text(
-          '${widget.tarea.titulo} | ${_calificada!.calificacion?.toStringAsFixed(1)}',
+          _calificada!.calificacion == null
+              ? widget.tarea.titulo
+              : '${widget.tarea.titulo} | ${_calificada!.calificacion!.toStringAsFixed(1)}',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),

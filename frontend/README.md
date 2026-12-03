@@ -215,49 +215,35 @@ flutter build web --release --no-web-resources-cdn
 
 ---
 
-## 9. Aula Virtual: Tareas y Calificaciones - Datos mock (Issue #29)
+## 9. Aula Virtual: Tareas y Calificaciones (Issues #29 y #50)
 
-La seccion **Tareas** del dashboard ya esta integrada y cambia de vista segun el rol:
+La seccion **Tareas** del dashboard esta conectada al backend academico y cambia de vista segun el rol:
 
-- **Alumno:** bandeja de tareas, filtros, detalle, entrega con URL o contenido, confirmacion con folio de entrega, calificaciones por materia y promedio.
-- **Docente:** publicacion de tareas, revision de entregas, calificacion de 0 a 10 y retroalimentacion.
-- **Coordinador:** usa la vista docente como apoyo administrativo.
+- **Alumno:** bandeja de tareas, filtros, detalle, entrega por URL o texto, folio de entrega, calificaciones por materia y promedio.
+- **Docente:** publicacion de tareas, revision de entregas con URL, calificacion de 0 a 10 por entrega y retroalimentacion.
+- **Coordinador:** usa la vista docente y ademas accede al panel de analitica.
 
-### Limitacion actual importante
+### Endpoints del modulo
 
-**Aula Virtual usa datos mock locales, no datos reales ni persistencia del backend.**
-
-- El repositorio `MockTareasRepository` genera tareas, entregas y calificaciones sinteticas.
-- `EsimmaApp` conserva una sola instancia del mock durante la ejecucion, por lo que el flujo docente -> alumno funciona al cerrar e iniciar sesion en la misma pestaña o ventana, sin recargar.
-- Recargar la pagina, abrir otra pestaña o reiniciar la aplicacion crea un mock nuevo y borra las tareas publicadas.
-- El folio mostrado por el repositorio local es demostrativo; el SHA-256 real lo calcula `POST /api/v1/academico/entregas`.
-- El backend actual solo expone `POST /api/v1/academico/entregas`; no existen aun los endpoints de lectura de tareas y calificaciones.
-- Para persistencia definitiva entre dispositivos o reinicios hace falta implementar el backend de tareas y calificaciones.
-
-### Limitaciones funcionales conocidas
-
-- La vista de revision docente muestra los metadatos de la entrega, pero aun no la URL ni el texto.
-- La calificacion del mock se guarda en la tarea, no por entrega ni por alumno.
-- La pestaña Calificaciones del docente es una vista de apoyo del alumno de demostracion, no un resumen del grupo.
-- El formulario de publicacion toma las materias de las tareas existentes y no de la carga academica real.
-- No hay carga de archivos ni envio de texto sin URL compatible con el endpoint real.
-
-Estas limitaciones son las que deben considerarse al probar la demo y al planear la integracion con el backend.
+- `GET/POST /api/v1/academico/tareas`
+- `GET /api/v1/academico/entregas`
+- `POST /api/v1/academico/entregas/{id_entrega}/calificar`
+- `GET /api/v1/academico/calificaciones`
+- `GET /api/v1/academico/horarios`
 
 ### Pruebas del modulo
 
 ```bash
-flutter test test/tarea_models_test.dart
-flutter test test/mock_tareas_repository_test.dart
+flutter test test/tareas_api_repository_test.dart
 flutter test test/tareas_alumno_view_test.dart
 flutter test test/tareas_docente_view_test.dart
 flutter test test/tareas_shared_mock_test.dart
 flutter test test/siima_placeholder_screen_test.dart
-flutter test test/siima_routing_test.dart
 flutter test
+pytest tests/test_tareas_horarios_api.py
 ```
 
-La pantalla **E-SIIMA** funciona como hub: Inscripciones, Finanzas, Horario y Kardex abren su modulo real; Tramites y Puntos humanistas muestran `Proximamente`.
+La pantalla **E-SIIMA** funciona como hub: Inscripciones, Finanzas, Horario, Kardex y Analitica abren su modulo real; Tramites y Puntos humanistas muestran `Proximamente`.
 
 ---
 
@@ -269,12 +255,16 @@ El pulido corrige las brechas detectadas en la auditoria del frontend:
 - Se eliminaron de la interfaz los terminos internos (`Shard`, `Nodo`, `API`, `JWT`, `hash`, `cache`, `Demo`). Se muestran textos como `Campus Central`, `Datos guardados` y `Folio de entrega`.
 - El cierre de sesion usa un unico dialogo de confirmacion en Landing, Aula Virtual y E-SIIMA.
 - El selector de campus del portal avisa cuando el campus de Aula Virtual difiere del campus de la sesion.
-- El teclado movil usa una barra inferior con `Mas` para Inscripciones, Horario, Kardex y Calendario.
-- Se agregaron pruebas de navegacion, de ausencia de terminos tecnicos y de las nuevas vistas.
+- Se agregaron notificaciones con contador, panel de tareas/entregas/avisos y navegacion directa.
+- Se agregaron rutas URL (`/#/aula/...`) con recarga directa y boton atras/adelante del navegador.
+- Se agrego el acta docente por tarea y el panel de analitica para coordinacion.
+- Se agregaron validaciones de fecha, URL, longitudes y suma de ponderaciones.
+- Se agregaron variantes de color de estado con contraste AA en modo oscuro.
+- Se agregaron pruebas de navegacion, de ausencia de terminos tecnicos, del repositorio API y de las nuevas vistas.
 
 ### Limitaciones de esta iteracion
 
-- Tareas y calificaciones siguen usando el repositorio local en memoria del issue #29.
-- Horario es un horario de referencia generado desde la carga academica; no existe aun un endpoint de horarios.
-- Finanzas usa el endpoint real de pagos simulados, pero el estado de cuenta se construye con los movimientos registrados.
-- Notificaciones, deep links, acta docente y contraste AA en modo oscuro quedan para una siguiente iteracion.
+- Las notificaciones no persisten el estado de lectura.
+- Las entregas aceptan URL o texto; aun no hay carga de archivos binarios.
+- El horario se genera desde la carga academica y requiere confirmacion administrativa.
+- El panel de analitica depende de que MongoDB o su respaldo en memoria esten disponibles.

@@ -87,6 +87,10 @@ def test_creacion_app_fastapi_y_contrato_openapi() -> None:
     assert "/api/v1/informacion" in rutas
     assert "/api/v1/academico/alumnos" in rutas
     assert "/api/v1/academico/inscripciones" in rutas
+    assert "/api/v1/academico/tareas" in rutas
+    assert "/api/v1/academico/entregas" in rutas
+    assert "/api/v1/academico/calificaciones" in rutas
+    assert "/api/v1/academico/horarios" in rutas
     assert "/api/v1/pagos" in rutas
 
 
@@ -135,8 +139,8 @@ def test_router_academico_flujo_completo() -> None:
     svc = get_inscripcion_service()
 
     alumnos_central = listar_alumnos(service=svc, id_campus=1)
-    assert len(alumnos_central) == 1
-    assert alumnos_central[0]["matricula"] == "ID345678"
+    assert len(alumnos_central) >= 1
+    assert any(alumno["matricula"] == "ID345678" for alumno in alumnos_central)
 
     perfil = obtener_alumno(matricula="ID345678", service=svc)
     assert perfil["campus_nombre"] == "CENTRAL"

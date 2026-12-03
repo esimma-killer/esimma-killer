@@ -4,16 +4,19 @@ import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/tarea_models.dart';
 
 // Color discreto asociado al estado visual de una tarea
-Color colorEstadoTarea(EstadoTarea estado) {
+Color colorEstadoTarea(
+  EstadoTarea estado, {
+  Brightness brightness = Brightness.light,
+}) {
   switch (estado) {
     case EstadoTarea.pendiente:
-      return AppColors.statusWarning;
+      return AppColors.statusWarningFor(brightness);
     case EstadoTarea.entregada:
       return AppColors.secondaryBlue;
     case EstadoTarea.calificada:
-      return AppColors.statusActive;
+      return AppColors.statusActiveFor(brightness);
     case EstadoTarea.vencida:
-      return AppColors.statusError;
+      return AppColors.statusErrorFor(brightness);
   }
 }
 

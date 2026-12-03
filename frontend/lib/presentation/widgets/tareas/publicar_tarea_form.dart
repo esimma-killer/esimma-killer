@@ -82,6 +82,18 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
       });
       return;
     }
+    if (titulo.length > 200) {
+      setState(() {
+        _error = 'El titulo no puede superar 200 caracteres.';
+      });
+      return;
+    }
+    if (_descripcionController.text.trim().length > 2000) {
+      setState(() {
+        _error = 'La descripcion no puede superar 2000 caracteres.';
+      });
+      return;
+    }
     if (fecha == null || !fecha.isAfter(DateTime.now())) {
       setState(() {
         _error = 'Escribe una fecha futura valida con formato dd/mm/aaaa.';
@@ -91,6 +103,23 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
     if (ponderacion == null || ponderacion <= 0 || ponderacion > 100) {
       setState(() {
         _error = 'La ponderacion debe ser un numero entre 1 y 100.';
+      });
+      return;
+    }
+    final double ponderacionAcumulada = widget.tareas
+        .where(
+          (TareaApiModel tarea) =>
+              tarea.materiaClave == _materiaSeleccionada,
+        )
+        .fold<double>(
+          0,
+          (double total, TareaApiModel tarea) => total + tarea.ponderacion,
+        );
+    if (ponderacionAcumulada + ponderacion > 100.0001) {
+      setState(() {
+        _error =
+            'La materia ya tiene ${ponderacionAcumulada.toStringAsFixed(0)}% '
+            'de ponderacion. La suma no puede superar 100%.';
       });
       return;
     }
@@ -136,6 +165,19 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
         _cargando = false;
         _error = 'No fue posible publicar la tarea.';
       });
+    }
+  }
+
+  // Abre el selector de fecha y escribe el formato dd/mm/aaaa
+  Future<void> _seleccionarFecha() async {
+    final DateTime? fecha = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().add(const Duration(days: 7)),
+      firstDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (fecha != null) {
+      _fechaController.text = _formatearFecha(fecha);
     }
   }
 
@@ -186,9 +228,9 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Icon(
+              Icon(
                 Icons.check_circle_outline,
-                color: AppColors.statusActive,
+                color: AppColors.statusActiveFor(theme.brightness),
                 size: 34,
               ),
               const SizedBox(height: 10),
@@ -314,6 +356,12 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
                       'Fecha limite',
                       hint: 'dd/mm/aaaa',
                       icono: Icons.calendar_today_outlined,
+                    ).copyWith(
+                      suffixIcon: IconButton(
+                        onPressed: _cargando ? null : _seleccionarFecha,
+                        tooltip: 'Elegir fecha',
+                        icon: const Icon(Icons.event_outlined),
+                      ),
                     ),
                   ),
                 ),
@@ -339,7 +387,7 @@ class _PublicarTareaFormState extends State<PublicarTareaForm> {
                 _error,
                 key: const Key('publicar-error-text'),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.statusError,
+                  color: AppColors.statusErrorFor(theme.brightness),
                   fontWeight: FontWeight.w600,
                 ),
               ),

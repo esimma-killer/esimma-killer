@@ -27,7 +27,10 @@ class TareaCard extends StatelessWidget {
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
-    final Color estadoColor = colorEstadoTarea(tarea.estado);
+    final Color estadoColor = colorEstadoTarea(
+      tarea.estado,
+      brightness: theme.brightness,
+    );
 
     return Card(
       key: ValueKey<String>('tarea-card-${tarea.idTarea}'),

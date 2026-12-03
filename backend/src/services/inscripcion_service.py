@@ -26,6 +26,7 @@ class InscripcionService:
         self._calificaciones: list[Calificacion] = []
         self._tareas: dict[str, Tarea] = {}
         self._entregas: dict[str, Entrega] = {}
+        self._calificaciones_entrega: dict[str, dict[str, Any]] = {}
         self._profesores: dict[str, Profesor] = {}
         self._administrativos: dict[str, Administrativo] = {}
         self._logs_actividad: list[dict[str, Any]] = []
@@ -58,8 +59,20 @@ class InscripcionService:
             semestre=6,
             estatus_academico=EstatusAcademico.ACTIVO,
         )
+        alumno_demo = Alumno(
+            nombre="Alumno",
+            apellidos="Central Demo",
+            curp="AUCG040101HDFRNN05",
+            email="alumno.central@edu.uaa.mx",
+            matricula="1001",
+            id_campus=CampusUAA.CENTRAL,
+            carrera="Ingenieria en Sistemas Computacionales",
+            semestre=6,
+            estatus_academico=EstatusAcademico.ACTIVO,
+        )
         self._alumnos[alumno_central.matricula] = alumno_central
         self._alumnos[alumno_sur.matricula] = alumno_sur
+        self._alumnos[alumno_demo.matricula] = alumno_demo
 
         prof_central = Profesor(
             nombre="David",
@@ -117,8 +130,11 @@ class InscripcionService:
         tarea_shard = Tarea(
             id_tarea="TAR-001",
             materia_clave="ISC-601",
-            titulo="Practica 01: Fragmentacion Horizontal por id_campus",
-            descripcion="Implementar particionamiento por campus en PostgreSQL.",
+            titulo="Practica 01: Organizacion de datos por campus",
+            descripcion=(
+                "Documenta la organizacion distribuida de la informacion "
+                "academica por campus y su disponibilidad."
+            ),
             fecha_limite=datetime.now(UTC) + timedelta(days=7),
             ponderacion=20.0,
         )
@@ -405,3 +421,230 @@ class InscripcionService:
         """Devuelve todas las inscripciones confirmadas o registradas."""
         with self._lock:
             return [ins.to_dict() for ins in self._inscripciones.values()]
+
+    # ------------------------------------------------------------------
+    # Tareas, entregas, calificaciones y horarios (Issue #50)
+    # ------------------------------------------------------------------
+
+    def _tarea_enriquecida(
+        self,
+        tarea: Tarea,
+        alumno_matricula: str | None = None,
+    ) -> dict[str, Any]:
+        """Agrega materia, campus, estado y entrega del alumno a una tarea."""
+        materia = self._materias.get(tarea.materia_clave)
+        campus = int(materia.id_campus) if materia else 1
+        datos = tarea.to_dict()
+        datos["materia_nombre"] = materia.nombre if materia else tarea.materia_clave
+        datos["id_campus"] = campus
+        datos["estado"] = "VENCIDA" if tarea.esta_vencida() else "PENDIENTE"
+        datos["calificacion"] = None
+        datos["retroalimentacion"] = None
+        datos["id_entrega"] = None
+
+        if alumno_matricula:
+            matricula = alumno_matricula.strip().upper()
+            entrega = next(
+                (
+                    e
+                    for e in self._entregas.values()
+                    if e.tarea.id_tarea == tarea.id_tarea and e.alumno_matricula == matricula
+                ),
+                None,
+            )
+            if entrega:
+                datos["id_entrega"] = entrega.id_entrega
+                datos["estado"] = "ENTREGADA"
+                nota = self._calificaciones_entrega.get(entrega.id_entrega)
+                if nota:
+                    datos["estado"] = "CALIFICADA"
+                    datos["calificacion"] = nota["calificacion"]
+                    datos["retroalimentacion"] = nota["retroalimentacion"]
+        return datos
+
+    def _entrega_enriquecida(self, entrega: Entrega) -> dict[str, Any]:
+        """Agrega materia, campus, titulo y calificacion a una entrega."""
+        tarea = entrega.tarea
+        materia = self._materias.get(tarea.materia_clave)
+        datos = entrega.to_dict()
+        datos["materia_clave"] = tarea.materia_clave
+        datos["materia_nombre"] = materia.nombre if materia else tarea.materia_clave
+        datos["id_campus"] = int(materia.id_campus) if materia else 1
+        datos["titulo_tarea"] = tarea.titulo
+        datos["ponderacion"] = tarea.ponderacion
+        nota = self._calificaciones_entrega.get(entrega.id_entrega)
+        datos["calificacion"] = nota["calificacion"] if nota else None
+        datos["retroalimentacion"] = nota["retroalimentacion"] if nota else None
+        datos["fecha_calificacion"] = nota["fecha_calificacion"] if nota else None
+        return datos
+
+    def listar_tareas(
+        self,
+        id_campus: int | None = None,
+        alumno_matricula: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Lista tareas enriquecidas y opcionalmente el estado de un alumno."""
+        with self._lock:
+            tareas = [
+                self._tarea_enriquecida(tarea, alumno_matricula) for tarea in self._tareas.values()
+            ]
+        if id_campus is not None:
+            tareas = [t for t in tareas if int(t["id_campus"]) == int(id_campus)]
+        return tareas
+
+    def crear_tarea(
+        self,
+        materia_clave: str,
+        titulo: str,
+        fecha_limite: datetime,
+        ponderacion: float,
+        descripcion: str = "",
+        id_tarea: str | None = None,
+    ) -> dict[str, Any]:
+        """Publica una tarea nueva validando materia, fecha y ponderacion."""
+        with self._lock:
+            materia = self.obtener_materia(materia_clave)
+            if fecha_limite <= datetime.now(UTC):
+                raise ValidacionDominioError(
+                    mensaje="La fecha limite debe estar en el futuro.",
+                    campo="fecha_limite",
+                )
+            identificador = (
+                id_tarea.strip().upper()
+                if id_tarea and id_tarea.strip()
+                else f"TAR-{int(datetime.now(UTC).timestamp() * 1000)}"
+            )
+            if identificador in self._tareas:
+                raise ValidacionDominioError(
+                    mensaje=f"La tarea '{identificador}' ya existe.",
+                    campo="id_tarea",
+                )
+            tarea = Tarea(
+                id_tarea=identificador,
+                materia_clave=materia.clave,
+                titulo=titulo,
+                fecha_limite=fecha_limite,
+                ponderacion=ponderacion,
+                descripcion=descripcion,
+            )
+            self._tareas = {tarea.id_tarea: tarea, **self._tareas}
+            self._logs_actividad.append(
+                {
+                    "id_usuario": "DOCENTE",
+                    "rol": RolSistema.PROFESOR.value,
+                    "campus": int(materia.id_campus),
+                    "accion": "publicar_tarea",
+                    "ip_origen": "127.0.0.1",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "resultado": "EXITO",
+                    "detalle": f"Tarea {tarea.id_tarea} publicada en {materia.clave}.",
+                }
+            )
+            return self._tarea_enriquecida(tarea)
+
+    def listar_entregas(
+        self,
+        id_tarea: str | None = None,
+        id_campus: int | None = None,
+        alumno_matricula: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Lista entregas enriquecidas y filtrables por tarea, campus o alumno."""
+        with self._lock:
+            entregas = [self._entrega_enriquecida(e) for e in self._entregas.values()]
+        if id_tarea:
+            clave = id_tarea.strip().upper()
+            entregas = [e for e in entregas if e["id_tarea"] == clave]
+        if id_campus is not None:
+            entregas = [e for e in entregas if int(e["id_campus"]) == int(id_campus)]
+        if alumno_matricula:
+            matricula = alumno_matricula.strip().upper()
+            entregas = [e for e in entregas if e["alumno_matricula"] == matricula]
+        return entregas
+
+    def calificar_entrega(
+        self,
+        id_entrega: str,
+        calificacion: float,
+        retroalimentacion: str = "",
+    ) -> dict[str, Any]:
+        """Registra la calificacion y retroalimentacion de una entrega concreta."""
+        with self._lock:
+            clave = id_entrega.strip().upper()
+            entrega = self._entregas.get(clave)
+            if not entrega:
+                raise RecursoNoEncontradoError(
+                    recurso="Entrega",
+                    identificador=clave,
+                )
+            if calificacion < 0.0 or calificacion > 10.0:
+                raise ValidacionDominioError(
+                    mensaje="La calificacion debe estar entre 0.0 y 10.0.",
+                    campo="calificacion",
+                )
+            self._calificaciones_entrega[clave] = {
+                "calificacion": round(float(calificacion), 2),
+                "retroalimentacion": retroalimentacion.strip(),
+                "fecha_calificacion": datetime.now(UTC).isoformat(),
+            }
+            self._logs_actividad.append(
+                {
+                    "id_usuario": "DOCENTE",
+                    "rol": RolSistema.PROFESOR.value,
+                    "campus": int(self._materias[entrega.tarea.materia_clave].id_campus)
+                    if entrega.tarea.materia_clave in self._materias
+                    else 1,
+                    "accion": "calificar_entrega",
+                    "ip_origen": "127.0.0.1",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "resultado": "EXITO",
+                    "detalle": f"Entrega {clave} calificada con {calificacion:.2f}.",
+                }
+            )
+            return self._entrega_enriquecida(entrega)
+
+    def listar_calificaciones(
+        self,
+        alumno_matricula: str | None = None,
+        periodo: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Lista calificaciones finales enriquecidas con el nombre de la materia."""
+        with self._lock:
+            calificaciones = list(self._calificaciones)
+        if alumno_matricula:
+            matricula = alumno_matricula.strip().upper()
+            calificaciones = [c for c in calificaciones if c.alumno_matricula == matricula]
+        if periodo:
+            periodo_limpio = periodo.strip()
+            calificaciones = [c for c in calificaciones if c.periodo == periodo_limpio]
+        resultado: list[dict[str, Any]] = []
+        for calificacion in calificaciones:
+            materia = self._materias.get(calificacion.materia_clave)
+            datos = calificacion.to_dict()
+            datos["materia_nombre"] = materia.nombre if materia else calificacion.materia_clave
+            resultado.append(datos)
+        return resultado
+
+    def listar_horarios(self, id_campus: int | None = None) -> list[dict[str, Any]]:
+        """Genera un horario semanal consistente a partir de las materias del campus."""
+        dias = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES"]
+        horas_inicio = ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00"]
+        horas_fin = ["08:40", "10:40", "12:40", "14:40", "16:40", "18:40"]
+        materias = self.listar_materias(id_campus=id_campus)
+        horario: list[dict[str, Any]] = []
+        for indice, materia in enumerate(materias):
+            dia = dias[indice % len(dias)]
+            slot = (indice // len(dias)) % len(horas_inicio)
+            horario.append(
+                {
+                    "materia_clave": materia.clave,
+                    "materia_nombre": materia.nombre,
+                    "dia": dia,
+                    "hora_inicio": horas_inicio[slot],
+                    "hora_fin": horas_fin[slot],
+                    "aula": f"Aula {100 + (indice % 40)}",
+                    "docente": "Docente del grupo",
+                    "id_campus": int(materia.id_campus),
+                    "periodo": materia.periodo_semestral,
+                }
+            )
+        return horario

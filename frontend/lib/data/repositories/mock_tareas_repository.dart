@@ -28,9 +28,9 @@ class MockTareasRepository implements TareasRepository {
         idTarea: 'TAR-001',
         materiaClave: 'ISC-601',
         materiaNombre: 'Bases de Datos Distribuidas',
-        titulo: 'Practica 01: Fragmentacion Horizontal',
+        titulo: 'Practica 01: Organizacion de datos por campus',
         descripcion:
-            'Distribucion por campus y explicacion de la postura CAP del sistema.',
+            'Documenta la organizacion distribuida de la informacion academica por campus.',
         fechaLimite: ahora.add(const Duration(days: 2)),
         ponderacion: 20,
         idCampus: 1,
@@ -292,6 +292,7 @@ class MockTareasRepository implements TareasRepository {
   Future<TareaApiModel> calificarEntrega({
     required UsuarioSesion sesion,
     required String idTarea,
+    String? idEntrega,
     required double calificacion,
     required String retroalimentacion,
   }) async {
@@ -314,7 +315,9 @@ class MockTareasRepository implements TareasRepository {
       throw const TareasException('No puedes calificar tareas de otro campus.');
     }
     final bool tieneEntrega = _entregas.any(
-      (EntregaApiModel entrega) => entrega.idTarea == actual.idTarea,
+      (EntregaApiModel entrega) =>
+          entrega.idTarea == actual.idTarea &&
+          (idEntrega == null || entrega.idEntrega == idEntrega),
     );
     if (!tieneEntrega) {
       throw const TareasException('La tarea no tiene entregas por calificar.');
@@ -326,6 +329,27 @@ class MockTareasRepository implements TareasRepository {
       retroalimentacion: retroalimentacion.trim(),
     );
     _tareas[indice] = calificada;
+
+    final int indiceEntrega = _entregas.indexWhere(
+      (EntregaApiModel entrega) =>
+          entrega.idTarea == actual.idTarea &&
+          (idEntrega == null || entrega.idEntrega == idEntrega),
+    );
+    if (indiceEntrega >= 0) {
+      final EntregaApiModel entrega = _entregas[indiceEntrega];
+      _entregas[indiceEntrega] = EntregaApiModel(
+        idEntrega: entrega.idEntrega,
+        idTarea: entrega.idTarea,
+        alumnoMatricula: entrega.alumnoMatricula,
+        archivoUrl: entrega.archivoUrl,
+        fechaEntrega: entrega.fechaEntrega,
+        hashSha256: entrega.hashSha256,
+        estadoPuntualidad: entrega.estadoPuntualidad,
+        calificacion: calificacion,
+        retroalimentacion: retroalimentacion.trim(),
+        esDemo: entrega.esDemo,
+      );
+    }
 
     final CalificacionApiModel nuevaCalificacion = CalificacionApiModel(
       materiaClave: actual.materiaClave,
