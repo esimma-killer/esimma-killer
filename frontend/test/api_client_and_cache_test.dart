@@ -66,6 +66,12 @@ void main() {
         expect(authRecibido, 'Bearer jwt-token-valido');
         expect(campusRecibido, '2');
         expect(client.estaFueraDeLinea, isFalse);
+
+        authRecibido = 'pendiente';
+        campusRecibido = 'pendiente';
+        await client.getJson('/informacion', incluirAuth: false);
+        expect(authRecibido, isNull);
+        expect(campusRecibido, isNull);
         client.dispose();
       },
     );
@@ -721,7 +727,7 @@ void main() {
         expect(find.byKey(const Key('dashboard-cache-chip')), findsOneWidget);
         expect(find.byKey(const Key('offline-status-banner')), findsOneWidget);
         expect(
-          find.text('Modo fuera de linea · Mostrando datos guardados en cache'),
+          find.text('Modo fuera de linea · Mostrando datos guardados'),
           findsOneWidget,
         );
 

@@ -27,7 +27,10 @@ class TareaDetailPanel extends StatelessWidget {
     final Color borderColor = isDark
         ? AppColors.darkBorder
         : AppColors.lightBorder;
-    final Color estadoColor = colorEstadoTarea(tarea.estado);
+    final Color estadoColor = colorEstadoTarea(
+      tarea.estado,
+      brightness: theme.brightness,
+    );
 
     return Card(
       key: const Key('tarea-detail-panel'),

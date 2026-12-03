@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/destinos_app.dart';
 import '../../core/theme/app_colors.dart';
 import '../../domain/entities/usuario_sesion.dart';
+import '../widgets/dialogos_portal.dart';
 
-// Pantalla informativa de E-SIIMA para separar el modulo administrativo de Aula Virtual
+// Hub administrativo de E-SIIMA con acceso a los modulos ya disponibles
 class SiimaPlaceholderScreen extends StatelessWidget {
   final UsuarioSesion sesion;
   final bool isDarkMode;
   final VoidCallback onToggleTheme;
   final VoidCallback onCerrarSesion;
   final VoidCallback onAbrirPortalPublico;
+  final ValueChanged<DestinoAula>? onAbrirDestino;
 
   const SiimaPlaceholderScreen({
     super.key,
@@ -18,6 +21,7 @@ class SiimaPlaceholderScreen extends StatelessWidget {
     required this.onToggleTheme,
     required this.onCerrarSesion,
     required this.onAbrirPortalPublico,
+    this.onAbrirDestino,
   });
 
   @override
@@ -53,7 +57,12 @@ class SiimaPlaceholderScreen extends StatelessWidget {
           IconButton(
             key: const Key('siima-logout-button'),
             tooltip: 'Cerrar sesion',
-            onPressed: onCerrarSesion,
+            onPressed: () async {
+              final bool confirmado = await confirmarCierreSesion(context);
+              if (confirmado) {
+                onCerrarSesion();
+              }
+            },
             icon: const Icon(Icons.logout_outlined),
           ),
         ],
@@ -61,11 +70,14 @@ class SiimaPlaceholderScreen extends StatelessWidget {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            final double padding = constraints.maxWidth < 700 ? 16 : 28;
-            final bool dosColumnas = constraints.maxWidth >= 900;
+            final double contenidoWidth = constraints.maxWidth > 1120
+                ? 1120
+                : constraints.maxWidth;
+            final double padding = contenidoWidth < 700 ? 16 : 28;
+            final bool dosColumnas = contenidoWidth >= 900;
             final double cardWidth = dosColumnas
-                ? (constraints.maxWidth - (padding * 2) - 14) / 2
-                : constraints.maxWidth - (padding * 2);
+                ? (contenidoWidth - (padding * 2) - 14) / 2
+                : contenidoWidth - (padding * 2);
 
             return SingleChildScrollView(
               padding: EdgeInsets.all(padding),
@@ -75,7 +87,7 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _buildHero(theme, textSecondary),
+                      _buildHero(context, theme, textSecondary),
                       const SizedBox(height: 20),
                       Text(
                         'Modulos administrativos',
@@ -85,7 +97,7 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Una vista previa de lo que se integrara en una siguiente etapa.',
+                        'Consulta y gestion de los servicios escolares de tu campus.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: textSecondary,
                         ),
@@ -97,17 +109,49 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                         children: <Widget>[
                           _ModuloPreview(
                             ancho: cardWidth,
-                            icono: Icons.app_registration_outlined,
+                            icono: Icons.how_to_reg_outlined,
                             titulo: 'Inscripciones',
                             descripcion:
                                 'Consulta de periodos, alta de materias y comprobantes.',
+                            disponible: true,
+                            onTap: onAbrirDestino == null
+                                ? null
+                                : () => onAbrirDestino!(
+                                    DestinoAula.inscripciones,
+                                  ),
+                          ),
+                          _ModuloPreview(
+                            ancho: cardWidth,
+                            icono: Icons.payments_outlined,
+                            titulo: 'Finanzas',
+                            descripcion:
+                                'Estado de cuenta, pagos en linea e historial de movimientos.',
+                            disponible: true,
+                            onTap: onAbrirDestino == null
+                                ? null
+                                : () => onAbrirDestino!(DestinoAula.finanzas),
                           ),
                           _ModuloPreview(
                             ancho: cardWidth,
                             icono: Icons.schedule_outlined,
-                            titulo: 'Horarios',
+                            titulo: 'Horario',
                             descripcion:
                                 'Horario escolar, aulas asignadas y calendario del semestre.',
+                            disponible: true,
+                            onTap: onAbrirDestino == null
+                                ? null
+                                : () => onAbrirDestino!(DestinoAula.horario),
+                          ),
+                          _ModuloPreview(
+                            ancho: cardWidth,
+                            icono: Icons.school_outlined,
+                            titulo: 'Kardex',
+                            descripcion:
+                                'Promedio, creditos aprobados e historial academico.',
+                            disponible: true,
+                            onTap: onAbrirDestino == null
+                                ? null
+                                : () => onAbrirDestino!(DestinoAula.kardex),
                           ),
                           _ModuloPreview(
                             ancho: cardWidth,
@@ -115,6 +159,7 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                             titulo: 'Puntos humanistas',
                             descripcion:
                                 'Registro y seguimiento de actividades con credito humanista.',
+                            disponible: false,
                           ),
                           _ModuloPreview(
                             ancho: cardWidth,
@@ -122,6 +167,7 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                             titulo: 'Anuncios y tramites',
                             descripcion:
                                 'Comunicados institucionales, documentos y servicios escolares.',
+                            disponible: false,
                           ),
                         ],
                       ),
@@ -140,7 +186,8 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'E-SIIMA se encuentra en preparacion. Aula Virtual sigue disponible para tareas, entregas y calificaciones.',
+                                  'Los modulos de Inscripciones, Finanzas, Horario y Kardex ya estan disponibles. '
+                                  'Tramites y Puntos humanistas se integraran en una siguiente etapa.',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: textSecondary,
                                     height: 1.4,
@@ -163,7 +210,11 @@ class SiimaPlaceholderScreen extends StatelessWidget {
   }
 
   // Encabezado institucional con rol y campus detectados
-  Widget _buildHero(ThemeData theme, Color textSecondary) {
+  Widget _buildHero(
+    BuildContext context,
+    ThemeData theme,
+    Color textSecondary,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(22),
@@ -205,25 +256,26 @@ class SiimaPlaceholderScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.topStripBackground,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: AppColors.lightBorder),
-                  ),
-                  child: const Text(
-                    'Proximamente',
-                    style: TextStyle(
-                      color: AppColors.primaryNavy,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                if (MediaQuery.sizeOf(context).width >= 600)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.topStripBackground,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: AppColors.lightBorder),
+                    ),
+                    child: const Text(
+                      'Servicios escolares',
+                      style: TextStyle(
+                        color: AppColors.primaryNavy,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -245,18 +297,22 @@ class SiimaPlaceholderScreen extends StatelessWidget {
   }
 }
 
-// Tarjeta de modulo futuro, sin acciones ni backend
+// Tarjeta de modulo administrativo, accionable cuando el servicio ya existe
 class _ModuloPreview extends StatelessWidget {
   final double ancho;
   final IconData icono;
   final String titulo;
   final String descripcion;
+  final bool disponible;
+  final VoidCallback? onTap;
 
   const _ModuloPreview({
     required this.ancho,
     required this.icono,
     required this.titulo,
     required this.descripcion,
+    required this.disponible,
+    this.onTap,
   });
 
   @override
@@ -266,52 +322,79 @@ class _ModuloPreview extends StatelessWidget {
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
+    final Color estadoColor = disponible
+        ? AppColors.statusActive
+        : AppColors.statusWarning;
 
     return SizedBox(
       width: ancho,
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Icon(icono, size: 22, color: theme.colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            titulo,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: disponible ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(icono, size: 22, color: theme.colorScheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              titulo,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: estadoColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              disponible ? 'Disponible' : 'Proximamente',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: estadoColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        descripcion,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: textSecondary,
+                          height: 1.4,
                         ),
+                      ),
+                      if (disponible) ...<Widget>[
+                        const SizedBox(height: 10),
                         Text(
-                          'En preparacion',
+                          'Abrir modulo ->',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: textSecondary,
-                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      descripcion,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

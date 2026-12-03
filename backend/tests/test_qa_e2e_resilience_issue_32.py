@@ -340,7 +340,7 @@ def test_qa_flujo_e2e_completo_autenticado_rbac_y_telemetria_vivo() -> None:
         json={
             "id_entrega": "ENT-E2E-001",
             "id_tarea": "TAR-001",
-            "alumno_matricula": "ID345678",
+            "alumno_matricula": "1001",
             "archivo_url": "https://uaa.mx/entregas/e2e.pdf",
             "contenido_texto": "evidencia_entrega_e2e_issue_32",
         },

@@ -55,7 +55,7 @@ class OfflineStatusBanner extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Modo fuera de linea · Mostrando datos guardados en cache',
+                      'Modo fuera de linea · Mostrando datos guardados',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: textColor,
                         fontWeight: FontWeight.w600,

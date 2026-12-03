@@ -159,6 +159,8 @@ class EntregaApiModel {
   final DateTime fechaEntrega;
   final String hashSha256;
   final EstadoPuntualidad estadoPuntualidad;
+  final double? calificacion;
+  final String? retroalimentacion;
   final bool esDemo;
 
   const EntregaApiModel({
@@ -169,6 +171,8 @@ class EntregaApiModel {
     required this.fechaEntrega,
     required this.hashSha256,
     required this.estadoPuntualidad,
+    this.calificacion,
+    this.retroalimentacion,
     this.esDemo = false,
   });
 
@@ -190,6 +194,10 @@ class EntregaApiModel {
       estadoPuntualidad: aTiempo
           ? EstadoPuntualidad.aTiempo
           : EstadoPuntualidad.tardia,
+      calificacion: json['calificacion'] == null
+          ? null
+          : _numero(json['calificacion']),
+      retroalimentacion: json['retroalimentacion']?.toString(),
       esDemo: json['es_demo'] == true,
     );
   }

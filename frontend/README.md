@@ -177,25 +177,29 @@ uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 
 ---
 
-## 8. Dashboard Institucional y Modulo de Cursos - Aula Virtual (Issue #28)
+## 8. Dashboard Institucional y Modulo de Cursos - Aula Virtual (Issues #28 y #50)
 
-Al iniciar sesion y pulsar **AULA VIRTUAL** en el encabezado de la Landing Page, el usuario accede al shell autenticado `DashboardScreen`, conectado a la API REST (`/api/v1/academico/materias`, `/api/v1/academico/inscripciones` y `/api/v1/informacion`) con respaldo automatico en cache offline.
+Al iniciar sesion y pulsar **AULA VIRTUAL** en el encabezado de la Landing Page, el usuario accede al shell autenticado `DashboardScreen`, conectado a la API REST (`/api/v1/academico/materias`, `/api/v1/academico/inscripciones` y `/api/v1/informacion`) con respaldo automatico de datos guardados.
 
-El boton **E-SIIMA** abre una pantalla informativa independiente (`SiimaPlaceholderScreen`) con los modulos administrativos marcados como proximos. No consume backend y no comparte el contenido de Aula Virtual.
+El boton **E-SIIMA** abre el hub administrativo `SiimaPlaceholderScreen`, con acceso directo a Inscripciones, Finanzas, Horario y Kardex, y estados explicitos para los modulos que siguen en preparacion.
 
 ### Secciones autenticadas
 
-1. **Inicio:** banner institucional del campus por rol, 4 metricas reales (materias disponibles, inscripciones activas, sede universitaria y creditos ofertados), avisos y comunicados arriba y tarjetas de cursos del campus directamente en Inicio. Incluye ademas un desplegable **Calendario** en la barra lateral (o hoja modal en tablet/movil) con el calendario mensual y las fechas clave de `/api/v1/informacion`. No muestra indicadores simulados de tareas o promedios (corresponden al issue `#29`).
-2. **Cursos:** listado responsivo de materias del campus con busqueda local por clave o nombre, filtros simples (`Todas`, `Con cupo`, `Mi campus`), `RefreshIndicator` (pull-to-refresh), indicador `Datos en cache` cuando la respuesta proviene del respaldo offline y estado vacio con accion `Limpiar filtros`.
-3. **Detalle de materia y participantes (`CourseDetailScreen`):** vista en 1 columna (movil/tablet) o 2 columnas (escritorio) con metadatos completos (`clave`, `creditos`, `periodo_semestral`, `campus_nombre`, `cupo_actual`, `cupo_maximo`, `lugares_disponibles`, `prerrequisitos`), listado de companeros agrupado por `materia_clave` y campus mostrando exclusivamente nombre y matricula (nunca CURP ni correo, marcando al usuario actual con `Tu`), y estado explicito para el docente mientras el contrato actual no incluya ese campo.
+1. **Inicio:** banner institucional del campus, panel de resumen por rol (tareas pendientes, materias inscritas, promedio o entregas por calificar), accesos rapidos reales, 4 metricas del campus, avisos y tarjetas de cursos. Incluye el desplegable **Calendario** con las fechas clave de `/api/v1/informacion`.
+2. **Cursos:** listado responsivo de materias con busqueda local, filtros (`Todas`, `Con cupo`, `Mi campus`), `RefreshIndicator`, indicador `Datos guardados` cuando la respuesta proviene del respaldo local y estado vacio con accion `Limpiar filtros`.
+3. **Detalle de materia y participantes (`CourseDetailScreen`):** metadatos completos, cupo, prerrequisitos y companeros agrupados por campus mostrando exclusivamente nombre y matricula (nunca CURP ni correo, marcando al usuario actual con `Tu`).
 4. **Tareas:** modulo de Aula Virtual con vistas separadas para alumno y docente. Ver seccion 9.
-5. **Perfil:** resumen de cuenta (`correo`, `rol`, `campus`, `shard`, vigencia de sesion) y boton unico de `Cerrar sesion` con confirmacion que limpia tokens y cache local. El interruptor unico de modo claro/oscuro y el boton `Portal UAA` para regresar a la pagina principal viven en el encabezado institucional para estar siempre accesibles desde cualquier seccion.
+5. **Inscripciones:** catalogo con cupo, filtros, carga academica del alumno y confirmacion con folio contra `POST /api/v1/academico/inscripciones`.
+6. **Finanzas:** estado de cuenta, pago simulado contra `POST /api/v1/pagos`, resultado con folio/estatus y historial de movimientos.
+7. **Horario:** vista semanal de referencia construida desde la carga academica, con dia actual resaltado y detalle de aula y docente.
+8. **Kardex:** promedio, creditos aprobados, avance e historial de calificaciones por periodo.
+9. **Perfil:** resumen de cuenta (`correo`, `rol`, `campus`, vigencia de sesion), accesos a los modulos y boton unico de `Cerrar sesion` con confirmacion que limpia la sesion y los datos guardados. El interruptor de modo claro/oscuro y el boton `Portal UAA` viven en el encabezado institucional.
 
 ### Breakpoints responsivos del shell
 
 | Ancho de pantalla | Navegacion | Disposicion de contenido |
 |---|---|---|
-| `< 700 px` | Barra inferior (`NavigationBar`) con 4 destinos | 1 columna, margen horizontal 16 px |
+| `< 700 px` | Barra inferior con Inicio, Cursos, Tareas, Finanzas, Perfil y `Mas` | 1 columna, margen horizontal 16 px |
 | `700 - 1023 px` | Rail lateral compacto (`NavigationRail`) | 2 columnas, margen horizontal 24 px |
 | `1024 - 1599 px` | Sidebar lateral fijo (240 px) | 3 columnas fluidas, margen horizontal 28 px |
 | `>= 1600 px` | Sidebar lateral fijo (248 px) + contenido centrado | Ancho maximo 1520 px, 3 columnas amplias |
@@ -211,46 +215,56 @@ flutter build web --release --no-web-resources-cdn
 
 ---
 
-## 9. Aula Virtual: Tareas y Calificaciones - Datos mock (Issue #29)
+## 9. Aula Virtual: Tareas y Calificaciones (Issues #29 y #50)
 
-La seccion **Tareas** del dashboard ya esta integrada y cambia de vista segun el rol:
+La seccion **Tareas** del dashboard esta conectada al backend academico y cambia de vista segun el rol:
 
-- **Alumno:** bandeja de tareas, filtros, detalle, entrega con URL o contenido, confirmacion con identificador y hash de demostracion, calificaciones por materia y promedio.
-- **Docente:** publicacion de tareas, revision de entregas, calificacion de 0 a 10 y retroalimentacion.
-- **Coordinador:** usa la vista docente como apoyo administrativo.
+- **Alumno:** bandeja de tareas, filtros, detalle, entrega por URL o texto, folio de entrega, calificaciones por materia y promedio.
+- **Docente:** publicacion de tareas, revision de entregas con URL, calificacion de 0 a 10 por entrega y retroalimentacion.
+- **Coordinador:** usa la vista docente y ademas accede al panel de analitica.
 
-### Limitacion actual importante
+### Endpoints del modulo
 
-**Aula Virtual usa datos mock locales, no datos reales ni persistencia del backend.**
-
-- El repositorio `MockTareasRepository` genera tareas, entregas y calificaciones sinteticas.
-- `EsimmaApp` conserva una sola instancia del mock durante la ejecucion, por lo que el flujo docente -> alumno funciona al cerrar e iniciar sesion en la misma pestaña o ventana, sin recargar.
-- Recargar la pagina, abrir otra pestaña o reiniciar la aplicacion crea un mock nuevo y borra las tareas publicadas.
-- El hash mostrado por el mock es demostrativo; no sustituye el SHA-256 real de `POST /api/v1/academico/entregas`.
-- El backend actual solo expone `POST /api/v1/academico/entregas`; no existen aun los endpoints de lectura de tareas y calificaciones.
-- Para persistencia definitiva entre dispositivos o reinicios hace falta implementar el backend de tareas y calificaciones.
-
-### Limitaciones funcionales conocidas
-
-- La vista de revision docente muestra los metadatos de la entrega, pero aun no la URL, el texto ni el hash.
-- La calificacion del mock se guarda en la tarea, no por entrega ni por alumno.
-- La pestaña Calificaciones del docente es una vista de apoyo del alumno de demostracion, no un resumen del grupo.
-- El formulario de publicacion toma las materias de las tareas existentes y no de la carga academica real.
-- No hay carga de archivos ni envio de texto sin URL compatible con el endpoint real.
-
-Estas limitaciones son las que deben considerarse al probar la demo y al planear la integracion con el backend.
+- `GET/POST /api/v1/academico/tareas`
+- `GET /api/v1/academico/entregas`
+- `POST /api/v1/academico/entregas/{id_entrega}/calificar`
+- `GET /api/v1/academico/calificaciones`
+- `GET /api/v1/academico/horarios`
 
 ### Pruebas del modulo
 
 ```bash
-flutter test test/tarea_models_test.dart
-flutter test test/mock_tareas_repository_test.dart
+flutter test test/tareas_api_repository_test.dart
 flutter test test/tareas_alumno_view_test.dart
 flutter test test/tareas_docente_view_test.dart
 flutter test test/tareas_shared_mock_test.dart
 flutter test test/siima_placeholder_screen_test.dart
-flutter test test/siima_routing_test.dart
 flutter test
+pytest tests/test_tareas_horarios_api.py
 ```
 
-La pantalla **E-SIIMA** queda como vista informativa de modulos administrativos en preparacion; no consume backend.
+La pantalla **E-SIIMA** funciona como hub: Inscripciones, Finanzas, Horario, Kardex y Analitica abren su modulo real; Tramites y Puntos humanistas muestran `Proximamente`.
+
+---
+
+## 10. Pulido de navegacion, UX y lenguaje (Issue #50)
+
+El pulido corrige las brechas detectadas en la auditoria del frontend:
+
+- Las acciones de la Landing Page ya no abren Aula Virtual en Inicio por error. Un mapa tipado (`NavegacionPortal`) resuelve cada accion a un modulo real, a la biblioteca institucional (`https://biblioteca.uaa.mx/`) o a un aviso `Proximamente`.
+- Se eliminaron de la interfaz los terminos internos (`Shard`, `Nodo`, `API`, `JWT`, `hash`, `cache`, `Demo`). Se muestran textos como `Campus Central`, `Datos guardados` y `Folio de entrega`.
+- El cierre de sesion usa un unico dialogo de confirmacion en Landing, Aula Virtual y E-SIIMA.
+- El selector de campus del portal avisa cuando el campus de Aula Virtual difiere del campus de la sesion.
+- Se agregaron notificaciones con contador, panel de tareas/entregas/avisos y navegacion directa.
+- Se agregaron rutas URL (`/#/aula/...`) con recarga directa y boton atras/adelante del navegador.
+- Se agrego el acta docente por tarea y el panel de analitica para coordinacion.
+- Se agregaron validaciones de fecha, URL, longitudes y suma de ponderaciones.
+- Se agregaron variantes de color de estado con contraste AA en modo oscuro.
+- Se agregaron pruebas de navegacion, de ausencia de terminos tecnicos, del repositorio API y de las nuevas vistas.
+
+### Limitaciones de esta iteracion
+
+- Las notificaciones no persisten el estado de lectura.
+- Las entregas aceptan URL o texto; aun no hay carga de archivos binarios.
+- El horario se genera desde la carga academica y requiere confirmacion administrativa.
+- El panel de analitica depende de que MongoDB o su respaldo en memoria esten disponibles.

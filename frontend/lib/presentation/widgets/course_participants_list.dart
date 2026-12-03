@@ -106,7 +106,7 @@ class CourseParticipantsList extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'La API de materias e inscripciones aun no expone el docente titular del grupo.',
+                          'La informacion del docente titular esta en actualizacion.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: textSecondary,
                           ),

@@ -27,7 +27,10 @@ class TareaCard extends StatelessWidget {
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
-    final Color estadoColor = colorEstadoTarea(tarea.estado);
+    final Color estadoColor = colorEstadoTarea(
+      tarea.estado,
+      brightness: theme.brightness,
+    );
 
     return Card(
       key: ValueKey<String>('tarea-card-${tarea.idTarea}'),
@@ -99,12 +102,6 @@ class TareaCard extends StatelessWidget {
                       icono: Icons.grade_outlined,
                       texto: tarea.calificacion!.toStringAsFixed(1),
                       color: estadoColor,
-                    ),
-                  if (tarea.esDemo)
-                    _DatoTarea(
-                      icono: Icons.science_outlined,
-                      texto: 'Demo',
-                      color: textSecondary,
                     ),
                 ],
               ),

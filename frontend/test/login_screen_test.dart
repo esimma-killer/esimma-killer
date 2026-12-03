@@ -194,29 +194,24 @@ void main() {
 
         final List<(String, String, String, String)> casos =
             <(String, String, String, String)>[
-              (
-                'al123456@edu.uaa.mx',
-                'Alumno123!',
-                'Alumno',
-                'Campus Central - Shard 1',
-              ),
+              ('al123456@edu.uaa.mx', 'Alumno123!', 'Alumno', 'Campus Central'),
               (
                 'alumno.central@edu.uaa.mx',
                 'AlumnoCentral123!',
                 'Alumno',
-                'Campus Central - Shard 1',
+                'Campus Central',
               ),
               (
                 'docente00001@edu.uaa.mx',
                 'Docente123!',
                 'Docente',
-                'Campus Central - Shard 1',
+                'Campus Central',
               ),
               (
                 'profesor.central@edu.uaa.mx',
                 'ProfesorCentral123!',
                 'Docente',
-                'Campus Central - Shard 1',
+                'Campus Central',
               ),
               (
                 'coordinador@edu.uaa.mx',
@@ -336,7 +331,9 @@ void main() {
           reloj: () => relojActual,
         );
 
-        await tester.pumpWidget(EsimmaApp(authRepository: repo1));
+        await tester.pumpWidget(
+          EsimmaApp(authRepository: repo1, reloj: () => relojActual),
+        );
         await tester.pumpAndSettle();
 
         await tester.enterText(
@@ -368,6 +365,7 @@ void main() {
           EsimmaApp(
             key: const ValueKey<String>('reinicio-47h'),
             authRepository: repo2,
+            reloj: () => relojActual,
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
@@ -385,6 +383,7 @@ void main() {
           EsimmaApp(
             key: const ValueKey<String>('reinicio-49h'),
             authRepository: repo3,
+            reloj: () => relojActual,
           ),
         );
         await tester.pumpAndSettle();

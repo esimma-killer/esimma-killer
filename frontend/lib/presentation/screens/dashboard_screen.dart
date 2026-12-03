@@ -5,20 +5,39 @@ import '../../core/constants/app_constants.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/repositories/api_portal_repository.dart';
+import '../../data/repositories/horario_repository.dart';
 import '../../data/repositories/mock_tareas_repository.dart';
 import '../../data/repositories/tareas_repository.dart';
+import '../../domain/entities/tarea_models.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../../domain/exceptions/api_exception.dart';
 import '../widgets/course_card.dart';
 import '../widgets/dashboard_summary_card.dart';
+import '../widgets/dialogos_portal.dart';
 import '../widgets/empty_state_card.dart';
+import '../widgets/inicio_rol_panel.dart';
 import '../widgets/section_loading_placeholder.dart';
 import 'course_detail_screen.dart';
+import 'analitica_view.dart';
+import 'finanzas_view.dart';
+import 'horario_view.dart';
+import 'inscripciones_view.dart';
+import 'kardex_view.dart';
 import 'tareas/tareas_alumno_view.dart';
 import 'tareas/tareas_docente_view.dart';
 
-// Destinos principales del shell autenticado de LumenUAA (Issues #28 y #29)
-enum DashboardSection { inicio, cursos, tareas, perfil }
+// Destinos principales del shell autenticado de LumenUAA (Issues #28, #29 y #50)
+enum DashboardSection {
+  inicio,
+  cursos,
+  tareas,
+  inscripciones,
+  finanzas,
+  horario,
+  kardex,
+  analitica,
+  perfil,
+}
 
 // Contenedor autenticado responsivo con Inicio, Cursos y Perfil conectado a la API REST
 class DashboardScreen extends StatefulWidget {
@@ -32,6 +51,8 @@ class DashboardScreen extends StatefulWidget {
   final ValueListenable<bool>? modoOfflineListenable;
   final DashboardSection seccionInicial;
   final TareasRepository? tareasRepository;
+  final bool abrirPublicarTarea;
+  final bool abrirRevisarEntregas;
 
   const DashboardScreen({
     super.key,
@@ -45,6 +66,8 @@ class DashboardScreen extends StatefulWidget {
     this.modoOfflineListenable,
     this.seccionInicial = DashboardSection.inicio,
     this.tareasRepository,
+    this.abrirPublicarTarea = false,
+    this.abrirRevisarEntregas = false,
   });
 
   @override
@@ -70,17 +93,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<AvisoApiModel> _avisos = <AvisoApiModel>[];
   List<EventoCalendarioApiModel> _eventosCalendario =
       <EventoCalendarioApiModel>[];
+  List<TareaApiModel> _tareas = <TareaApiModel>[];
+  List<EntregaApiModel> _entregas = <EntregaApiModel>[];
+  List<CalificacionApiModel> _calificaciones = <CalificacionApiModel>[];
+  List<BloqueHorario> _horarios = <BloqueHorario>[];
   String _periodoActual = '';
   DateTime _mesCalendario = DateTime(DateTime.now().year, DateTime.now().month);
   bool _calendarioExpandido = false;
-  bool _tareasVisitada = false;
+  bool _notificacionesVistas = false;
+  late final Set<DashboardSection> _seccionesVisitadas;
   String? _errorMaterias;
 
   @override
   void initState() {
     super.initState();
     _seccionActiva = widget.seccionInicial;
-    _tareasVisitada = widget.seccionInicial == DashboardSection.tareas;
+    _seccionesVisitadas = <DashboardSection>{widget.seccionInicial};
     _tareasRepository = widget.tareasRepository ?? MockTareasRepository();
     _sinConexion = widget.modoOfflineListenable?.value ?? false;
     widget.modoOfflineListenable?.addListener(_onModoOfflineChanged);
@@ -127,21 +155,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return 'Cursos';
       case DashboardSection.tareas:
         return 'Tareas';
+      case DashboardSection.inscripciones:
+        return 'Inscripciones';
+      case DashboardSection.finanzas:
+        return 'Finanzas';
+      case DashboardSection.horario:
+        return 'Horario';
+      case DashboardSection.kardex:
+        return 'Kardex';
+      case DashboardSection.analitica:
+        return 'Analitica';
       case DashboardSection.perfil:
         return 'Perfil';
     }
   }
 
-  // Cambia la seccion activa conservando el estado mediante IndexedStack
+  // Cambia la seccion activa y registra la visita para construirla solo una vez
   void _seleccionarSeccion(DashboardSection nuevaSeccion) {
     if (_seccionActiva == nuevaSeccion) {
       return;
     }
     setState(() {
       _seccionActiva = nuevaSeccion;
-      if (nuevaSeccion == DashboardSection.tareas) {
-        _tareasVisitada = true;
-      }
+      _seccionesVisitadas.add(nuevaSeccion);
     });
     widget.onSectionChanged?.call(_tituloSeccion(nuevaSeccion));
   }
@@ -168,6 +204,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<EventoCalendarioApiModel> nuevosEventos = _eventosCalendario;
     String nuevoPeriodo = _periodoActual;
     bool avisosCache = _avisosDesdeCache;
+
+    List<TareaApiModel> nuevasTareas = _tareas;
+    List<EntregaApiModel> nuevasEntregas = _entregas;
+    List<CalificacionApiModel> nuevasCalificaciones = _calificaciones;
+    List<BloqueHorario> nuevosHorarios = _horarios;
 
     Future<void> cargarMaterias() async {
       try {
@@ -215,10 +256,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
+    Future<void> cargarModulosAcademicos() async {
+      try {
+        nuevasTareas = await _tareasRepository.listarTareas(
+          sesion: widget.sesion,
+        );
+        nuevasEntregas = await _tareasRepository.listarEntregas(
+          sesion: widget.sesion,
+        );
+        nuevasCalificaciones = await _tareasRepository.listarCalificaciones(
+          sesion: widget.sesion,
+        );
+      } catch (_) {
+        // Los modulos conservan los datos previos si el repositorio falla
+      }
+
+      try {
+        final RespuestaApi<List<Map<String, dynamic>>> respuesta =
+            await widget.apiPortalRepository.listarHorarios(
+              idCampus: widget.sesion.idCampus,
+            );
+        nuevosHorarios = HorarioRepository.desdeJson(respuesta.datos);
+      } catch (_) {
+        // El horario cae al calculo de referencia local si no hay respuesta
+      }
+    }
+
     await Future.wait<void>(<Future<void>>[
       cargarMaterias(),
       cargarInscripciones(),
       cargarAvisos(),
+      cargarModulosAcademicos(),
     ]);
 
     if (!mounted) {
@@ -237,6 +305,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _eventosCalendario = nuevosEventos;
       _periodoActual = nuevoPeriodo;
       _avisosDesdeCache = avisosCache;
+      _tareas = nuevasTareas;
+      _entregas = nuevasEntregas;
+      _calificaciones = nuevasCalificaciones;
+      _horarios = nuevosHorarios;
       _sinConexion = widget.modoOfflineListenable?.value ?? _sinConexion;
     });
   }
@@ -271,51 +343,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // Solicita confirmacion breve antes de cerrar sesion y limpiar el cache local
+  // Solicita confirmacion unificada antes de cerrar sesion y limpiar datos locales
   Future<void> _confirmarCerrarSesion() async {
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color borderColor = isDark
-        ? AppColors.darkBorder
-        : AppColors.lightBorder;
-
-    final bool? confirmado = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6),
-            side: BorderSide(color: borderColor, width: 1),
-          ),
-          title: const Text('Cerrar sesion'),
-          content: const Text(
-            'Se cerrara tu sesion actual y se limpiara el cache local de este dispositivo.',
-          ),
-          actions: <Widget>[
-            TextButton(
-              key: const Key('logout-cancel-button'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              key: const Key('logout-confirm-button'),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                elevation: 0,
-                backgroundColor: AppColors.statusError,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-              child: const Text('Cerrar sesion'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmado == true && mounted) {
+    final bool confirmado = await confirmarCierreSesion(context);
+    if (confirmado && mounted) {
       widget.onCerrarSesion();
     }
   }
@@ -366,7 +397,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         rows.add(SizedBox(height: spacing));
       }
       rows.add(
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: rowChildren),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: rowChildren,
+        ),
       );
     }
     return Column(
@@ -404,7 +438,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bool compactHeader = availableWidth < 640;
 
     final bool mostrarChipEstado = _sinConexion || _desdeCache;
-    final String estadoTexto = _sinConexion ? 'Sin conexion' : 'Datos en cache';
+    final String estadoTexto = _sinConexion
+        ? 'Sin conexion'
+        : 'Datos guardados';
 
     final Widget campusChip = Container(
       key: const Key('dashboard-campus-chip'),
@@ -420,7 +456,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       child: Text(
-        widget.sesion.campusConShard,
+        widget.sesion.campusEtiqueta,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelSmall?.copyWith(
@@ -482,6 +518,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
 
+    final int totalNotificaciones = _notificacionesPendientes();
+    final Widget notificationsButton = IconButton(
+      key: const Key('dashboard-notifications-button'),
+      onPressed: _abrirNotificaciones,
+      tooltip: 'Notificaciones',
+      visualDensity: VisualDensity.compact,
+      icon: Badge.count(
+        count: totalNotificaciones,
+        isLabelVisible: totalNotificaciones > 0 && !_notificacionesVistas,
+        child: Icon(
+          Icons.notifications_none_outlined,
+          size: 20,
+          color: headerFg,
+        ),
+      ),
+    );
+
     final Widget themeToggleButton = IconButton(
       key: const Key('dashboard-theme-toggle'),
       onPressed: widget.onToggleTheme,
@@ -490,7 +543,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : 'Cambiar a modo oscuro',
       visualDensity: VisualDensity.compact,
       icon: Icon(
-        widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+        widget.isDarkMode
+            ? Icons.light_mode_outlined
+            : Icons.dark_mode_outlined,
         size: 20,
         color: headerFg,
       ),
@@ -508,6 +563,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onSelected: (String value) {
         if (value == 'perfil') {
           _seleccionarSeccion(DashboardSection.perfil);
+        } else if (value == 'logout') {
+          _confirmarCerrarSesion();
         }
       },
       itemBuilder: (BuildContext menuContext) => <PopupMenuEntry<String>>[
@@ -541,6 +598,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Icon(Icons.person_outline, size: 18),
               SizedBox(width: 8),
               Text('Ir a Perfil'),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          key: Key('dashboard-menu-logout'),
+          value: 'logout',
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.logout_outlined, size: 18),
+              SizedBox(width: 8),
+              Text('Cerrar sesion'),
             ],
           ),
         ),
@@ -652,6 +720,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     themeToggleButton,
                     syncButton,
                     const SizedBox(width: 4),
+                    notificationsButton,
                     profileMenu,
                   ],
                 ),
@@ -659,10 +728,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
-                  children: <Widget>[
-                    campusChip,
-                    ?connectionChip,
-                  ],
+                  children: <Widget>[campusChip, ?connectionChip],
                 ),
               ],
             )
@@ -694,6 +760,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       children: <Widget>[
                         campusChip,
                         ?connectionChip,
+                        notificationsButton,
                         themeToggleButton,
                         syncButton,
                         profileMenu,
@@ -884,6 +951,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   itemKey: const Key('nav-tareas'),
                 ),
                 buildNavItem(
+                  section: DashboardSection.inscripciones,
+                  icon: Icons.how_to_reg_outlined,
+                  activeIcon: Icons.how_to_reg,
+                  label: 'Inscripciones',
+                  itemKey: const Key('nav-inscripciones'),
+                ),
+                buildNavItem(
+                  section: DashboardSection.finanzas,
+                  icon: Icons.payments_outlined,
+                  activeIcon: Icons.payments,
+                  label: 'Finanzas',
+                  itemKey: const Key('nav-finanzas'),
+                ),
+                buildNavItem(
+                  section: DashboardSection.horario,
+                  icon: Icons.schedule_outlined,
+                  activeIcon: Icons.schedule,
+                  label: 'Horario',
+                  itemKey: const Key('nav-horario'),
+                ),
+                buildNavItem(
+                  section: DashboardSection.kardex,
+                  icon: Icons.school_outlined,
+                  activeIcon: Icons.school,
+                  label: 'Kardex',
+                  itemKey: const Key('nav-kardex'),
+                ),
+                if (widget.sesion.rolBackend == 'coordinador')
+                  buildNavItem(
+                    section: DashboardSection.analitica,
+                    icon: Icons.insights_outlined,
+                    activeIcon: Icons.insights,
+                    label: 'Analitica',
+                    itemKey: const Key('nav-analitica'),
+                  ),
+                buildNavItem(
                   section: DashboardSection.perfil,
                   icon: Icons.person_outline,
                   activeIcon: Icons.person,
@@ -1047,23 +1150,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
         ),
-        destinations: const <NavigationRailDestination>[
-          NavigationRailDestination(
+        destinations: <NavigationRailDestination>[
+          const NavigationRailDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard),
             label: Text('Inicio'),
           ),
-          NavigationRailDestination(
+          const NavigationRailDestination(
             icon: Icon(Icons.menu_book_outlined),
             selectedIcon: Icon(Icons.menu_book),
             label: Text('Cursos'),
           ),
-          NavigationRailDestination(
+          const NavigationRailDestination(
             icon: Icon(Icons.assignment_outlined),
             selectedIcon: Icon(Icons.assignment),
             label: Text('Tareas'),
           ),
-          NavigationRailDestination(
+          const NavigationRailDestination(
+            icon: Icon(Icons.how_to_reg_outlined),
+            selectedIcon: Icon(Icons.how_to_reg),
+            label: Text('Inscrip.'),
+          ),
+          const NavigationRailDestination(
+            icon: Icon(Icons.payments_outlined),
+            selectedIcon: Icon(Icons.payments),
+            label: Text('Finanzas'),
+          ),
+          const NavigationRailDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule),
+            label: Text('Horario'),
+          ),
+          const NavigationRailDestination(
+            icon: Icon(Icons.school_outlined),
+            selectedIcon: Icon(Icons.school),
+            label: Text('Kardex'),
+          ),
+          if (widget.sesion.rolBackend == 'coordinador')
+            const NavigationRailDestination(
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights),
+              label: Text('Analitica'),
+            ),
+          const NavigationRailDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: Text('Perfil'),
@@ -1080,6 +1209,307 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+  }
+
+  // Destinos visibles en la barra inferior movil; el resto vive en "Mas"
+  static const List<DashboardSection> _seccionesMovil = <DashboardSection>[
+    DashboardSection.inicio,
+    DashboardSection.cursos,
+    DashboardSection.tareas,
+    DashboardSection.finanzas,
+    DashboardSection.perfil,
+  ];
+
+  int _indiceNavegacionMovil() {
+    final int index = _seccionesMovil.indexOf(_seccionActiva);
+    return index >= 0 ? index : _seccionesMovil.length;
+  }
+
+  void _seleccionarDestinoMovil(int index) {
+    if (index >= _seccionesMovil.length) {
+      _abrirMasModulos();
+      return;
+    }
+    _seleccionarSeccion(_seccionesMovil[index]);
+  }
+
+  // Hoja de navegacion secundaria para modulos que no caben en la barra inferior
+  Future<void> _abrirMasModulos() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        Widget item({
+          required IconData icono,
+          required String titulo,
+          required String subtitulo,
+          required VoidCallback onTap,
+        }) {
+          return ListTile(
+            leading: Icon(icono, color: theme.colorScheme.primary),
+            title: Text(
+              titulo,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(subtitulo),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              onTap();
+            },
+          );
+        }
+
+        return Card(
+          margin: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Mas modulos de Aula Virtual',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close, size: 20),
+                      tooltip: 'Cerrar',
+                    ),
+                  ],
+                ),
+              ),
+              item(
+                icono: Icons.how_to_reg_outlined,
+                titulo: 'Inscripciones',
+                subtitulo: 'Catalogo, cupo y carga academica',
+                onTap: () =>
+                    _seleccionarSeccion(DashboardSection.inscripciones),
+              ),
+              item(
+                icono: Icons.schedule_outlined,
+                titulo: 'Horario',
+                subtitulo: 'Clases de la semana y aulas',
+                onTap: () => _seleccionarSeccion(DashboardSection.horario),
+              ),
+              item(
+                icono: Icons.school_outlined,
+                titulo: 'Kardex',
+                subtitulo: 'Promedio, creditos e historial',
+                onTap: () => _seleccionarSeccion(DashboardSection.kardex),
+              ),
+              if (widget.sesion.rolBackend == 'coordinador')
+                item(
+                  icono: Icons.insights_outlined,
+                  titulo: 'Analitica',
+                  subtitulo: 'Puntualidad, carga academica y trafico',
+                  onTap: () =>
+                      _seleccionarSeccion(DashboardSection.analitica),
+                ),
+              item(
+                icono: Icons.calendar_month_outlined,
+                titulo: 'Calendario escolar',
+                subtitulo: 'Fechas clave del periodo',
+                onTap: _abrirCalendarioModal,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // Cuenta las notificaciones accionables del rol y los avisos del campus
+  int _notificacionesPendientes() {
+    final int tareas = widget.sesion.rolBackend == 'estudiante'
+        ? _tareas
+              .where((TareaApiModel tarea) => tarea.estado == EstadoTarea.pendiente)
+              .length
+        : _entregas
+              .where((EntregaApiModel entrega) => entrega.calificacion == null)
+              .length;
+    return tareas + _avisos.length;
+  }
+
+  // Panel de notificaciones con tareas, entregas y avisos institucionales
+  Future<void> _abrirNotificaciones() async {
+    setState(() {
+      _notificacionesVistas = true;
+    });
+    final bool esAlumno = widget.sesion.rolBackend == 'estudiante';
+    final List<TareaApiModel> tareas = esAlumno
+        ? _tareas
+              .where((TareaApiModel tarea) => tarea.estado == EstadoTarea.pendiente)
+              .toList()
+        : const <TareaApiModel>[];
+    final List<EntregaApiModel> entregas = esAlumno
+        ? const <EntregaApiModel>[]
+        : _entregas
+              .where((EntregaApiModel entrega) => entrega.calificacion == null)
+              .toList();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        final Color textSecondary = theme.brightness == Brightness.dark
+            ? AppColors.darkTextSecondary
+            : AppColors.lightTextSecondary;
+        final int total = tareas.length + entregas.length + _avisos.length;
+
+        return Card(
+          margin: const EdgeInsets.all(12),
+          child: SafeArea(
+            child: ListView(
+              key: const Key('notificaciones-panel'),
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Notificaciones',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close, size: 20),
+                      tooltip: 'Cerrar',
+                    ),
+                  ],
+                ),
+                if (total == 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Column(
+                      children: <Widget>[
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 30,
+                          color: textSecondary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Sin notificaciones pendientes',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Las tareas, entregas y avisos apareceran aqui.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (tareas.isNotEmpty) ...<Widget>[
+                  Text(
+                    'Tareas por entregar',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...tareas.map(
+                    (TareaApiModel tarea) => ListTile(
+                      leading: const Icon(Icons.assignment_outlined),
+                      title: Text(tarea.titulo),
+                      subtitle: Text(
+                        '${tarea.materiaClave} - ${_formatearNotificacionFecha(tarea.fechaLimite)}',
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _seleccionarSeccion(DashboardSection.tareas);
+                      },
+                    ),
+                  ),
+                ],
+                if (entregas.isNotEmpty) ...<Widget>[
+                  Text(
+                    'Entregas por calificar',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...entregas.map(
+                    (EntregaApiModel entrega) => ListTile(
+                      leading: const Icon(Icons.fact_check_outlined),
+                      title: Text('Entrega ${entrega.idEntrega}'),
+                      subtitle: Text(
+                        'Alumno ${entrega.alumnoMatricula} - ${_formatearNotificacionFecha(entrega.fechaEntrega)}',
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _seleccionarSeccion(DashboardSection.tareas);
+                      },
+                    ),
+                  ),
+                ],
+                if (_avisos.isNotEmpty) ...<Widget>[
+                  Text(
+                    'Avisos del campus',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ..._avisos.map(
+                    (AvisoApiModel aviso) => ListTile(
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: Text(aviso.titulo),
+                      subtitle: Text(aviso.resumen),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        showDialog<void>(
+                          context: context,
+                          builder: (BuildContext dialogContext) => AlertDialog(
+                            title: Text(aviso.titulo),
+                            content: Text(aviso.resumen),
+                            actions: <Widget>[
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(),
+                                child: const Text('Cerrar'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _formatearNotificacionFecha(DateTime fecha) {
+    final DateTime local = fecha.toLocal();
+    final String dia = local.day.toString().padLeft(2, '0');
+    final String mes = local.month.toString().padLeft(2, '0');
+    return '$dia/$mes/${local.year}';
   }
 
   // Abre el calendario escolar en hoja modal para tablet y movil
@@ -1207,7 +1637,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final Set<int> diasConEvento = <int>{};
     for (final EventoCalendarioApiModel ev in _eventosCalendario) {
-      if (ev.fecha != null && ev.fecha!.year == anio && ev.fecha!.month == mes) {
+      if (ev.fecha != null &&
+          ev.fecha!.year == anio &&
+          ev.fecha!.month == mes) {
         diasConEvento.add(ev.fecha!.day);
       }
     }
@@ -1326,17 +1758,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             Expanded(
               child: Text(
-                compacto ? '${mesesCortos[mes - 1]} $anio' : '${meses[mes - 1]} $anio',
+                compacto
+                    ? '${mesesCortos[mes - 1]} $anio'
+                    : '${meses[mes - 1]} $anio',
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: (compacto
-                        ? theme.textTheme.labelMedium
-                        : theme.textTheme.titleSmall)
-                    ?.copyWith(
-                      color: textPrimary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                style:
+                    (compacto
+                            ? theme.textTheme.labelMedium
+                            : theme.textTheme.titleSmall)
+                        ?.copyWith(
+                          color: textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
               ),
             ),
             IconButton(
@@ -1389,10 +1824,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: <Widget>[
         Text(
           'Fechas del ciclo',
-          style: (compacto
-                  ? theme.textTheme.labelMedium
-                  : theme.textTheme.labelLarge)
-              ?.copyWith(color: textPrimary, fontWeight: FontWeight.w700),
+          style:
+              (compacto
+                      ? theme.textTheme.labelMedium
+                      : theme.textTheme.labelLarge)
+                  ?.copyWith(color: textPrimary, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         if (_eventosCalendario.isEmpty)
@@ -1688,6 +2124,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
       sinConexion: _sinConexion,
     );
 
+    final bool esAlumno = widget.sesion.rolBackend == 'estudiante';
+    final List<InscripcionApiModel> miCarga = _inscripciones
+        .where(
+          (InscripcionApiModel inscripcion) =>
+              inscripcion.estaActiva &&
+              CursoHelpers.esUsuarioActual(inscripcion, widget.sesion),
+        )
+        .toList(growable: false);
+    final int tareasPendientes = _tareas
+        .where((TareaApiModel tarea) => tarea.estado == EstadoTarea.pendiente)
+        .length;
+    final int tareasPublicadas = _tareas.length;
+    final Set<String> tareasCalificadas = _tareas
+        .where((TareaApiModel tarea) => tarea.calificacion != null)
+        .map((TareaApiModel tarea) => tarea.idTarea)
+        .toSet();
+    final int entregasPorCalificar = _entregas
+        .where(
+          (EntregaApiModel entrega) =>
+              !tareasCalificadas.contains(entrega.idTarea),
+        )
+        .length;
+    final double promedio = _calificaciones.isEmpty
+        ? 0
+        : _calificaciones
+                  .map((CalificacionApiModel item) => item.valor)
+                  .fold<double>(
+                    0,
+                    (double total, double valor) => total + valor,
+                  ) /
+              _calificaciones.length;
+
     final int summaryColumns = contentWidth >= 1024
         ? 4
         : (contentWidth >= 600 ? 2 : 1);
@@ -1698,6 +2166,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final Widget columnaPrincipal = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        InicioRolPanel(
+          sesion: widget.sesion,
+          tareasPendientes: tareasPendientes,
+          tareasPublicadas: tareasPublicadas,
+          entregasPorCalificar: entregasPorCalificar,
+          materiasInscritas: esAlumno ? miCarga.length : _materias.length,
+          promedioTexto: promedio == 0
+              ? 'Sin registro'
+              : promedio.toStringAsFixed(1),
+          onInscribir: () =>
+              _seleccionarSeccion(DashboardSection.inscripciones),
+          onPagar: () => _seleccionarSeccion(DashboardSection.finanzas),
+          onHorario: () => _seleccionarSeccion(DashboardSection.horario),
+          onKardex: () => _seleccionarSeccion(DashboardSection.kardex),
+          onTareas: () => _seleccionarSeccion(DashboardSection.tareas),
+          onPublicar: () => _seleccionarSeccion(DashboardSection.tareas),
+          onRevisar: () => _seleccionarSeccion(DashboardSection.tareas),
+          onCursos: () => _seleccionarSeccion(DashboardSection.cursos),
+        ),
+        const SizedBox(height: 24),
         if (_avisos.isNotEmpty) ...<Widget>[
           _buildSectionHeading(context, 'Avisos y comunicados'),
           const SizedBox(height: 12),
@@ -1819,34 +2307,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             vertical: 22,
                           ),
                           child: Wrap(
-                          spacing: 14,
-                          runSpacing: 12,
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: <Widget>[
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 760),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: <Widget>[
-                                      if (_periodoActual.isNotEmpty)
+                            spacing: 14,
+                            runSpacing: 12,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 760,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: <Widget>[
+                                        if (_periodoActual.isNotEmpty)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentCrimson,
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              'CICLO $_periodoActual',
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                            ),
+                                          ),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 9,
                                             vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: AppColors.accentCrimson,
+                                            color: AppColors.secondaryBlue,
                                             borderRadius: BorderRadius.circular(
                                               4,
                                             ),
                                           ),
                                           child: Text(
-                                            'CICLO $_periodoActual',
+                                            widget.sesion.campusEtiqueta
+                                                .toUpperCase(),
                                             style: theme.textTheme.labelSmall
                                                 ?.copyWith(
                                                   color: Colors.white,
@@ -1854,78 +2364,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 ),
                                           ),
                                         ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 9,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.secondaryBlue,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Bienvenido, ${widget.sesion.rolEtiqueta}',
+                                      key: const Key('dashboard-welcome-title'),
+                                      style: theme.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
                                           ),
-                                        ),
-                                        child: Text(
-                                          widget.sesion.campusEtiqueta
-                                              .toUpperCase(),
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${widget.sesion.correoInstitucional} · Aula Virtual Universidad Autonoma de Aguascalientes',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.88,
+                                            ),
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (_desdeCache)
+                                Container(
+                                  key: const Key('dashboard-cache-chip'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
                                   ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Bienvenido, ${widget.sesion.rolEtiqueta}',
-                                    key: const Key('dashboard-welcome-title'),
-                                    style: theme.textTheme.headlineSmall
-                                        ?.copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w800,
-                                        ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentCrimson,
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${widget.sesion.correoInstitucional} · Aula Virtual Universidad Autonoma de Aguascalientes',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.88,
-                                      ),
+                                  child: const Text(
+                                    'Datos guardados',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                            if (_desdeCache)
-                              Container(
-                                key: const Key('dashboard-cache-chip'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.accentCrimson,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  'Datos en cache',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
                 const SizedBox(height: 16),
                 if (_cargandoInicial)
                   const SectionLoadingPlaceholder(itemCount: 4)
@@ -1935,7 +2425,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     items: <Widget>[
                       DashboardSummaryCard(
                         icon: Icons.menu_book_outlined,
-                        etiqueta: 'Materias disponibles',
+                        etiqueta: 'Materias del campus',
                         valor: '${resumen.totalMateriasCampus}',
                         subtitulo: widget.sesion.campusEtiqueta,
                         acento: isDark
@@ -1951,25 +2441,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         acento: AppColors.accentCrimson,
                         valorKey: const Key('summary-inscripciones-value'),
                       ),
-                      DashboardSummaryCard(
-                        icon: Icons.location_city_outlined,
-                        etiqueta: 'Sede universitaria',
-                        valor: resumen.campusYShard,
-                        subtitulo: 'Tu campus asignado',
-                        acento: AppColors.secondaryBlue,
-                        valorKey: const Key('summary-campus-value'),
-                      ),
-                      DashboardSummaryCard(
-                        icon: Icons.school_outlined,
-                        etiqueta: 'Creditos ofertados',
-                        valor:
-                            '${_materias.fold<int>(0, (int sum, MateriaApiModel m) => sum + m.creditos)}',
-                        subtitulo: _periodoActual.isNotEmpty
-                            ? 'Ciclo $_periodoActual'
-                            : 'Total del catalogo',
-                        acento: AppColors.statusActive,
-                        valorKey: const Key('summary-creditos-value'),
-                      ),
+                      if (esAlumno) ...<Widget>[
+                        DashboardSummaryCard(
+                          icon: Icons.assignment_outlined,
+                          etiqueta: 'Tareas pendientes',
+                          valor: '$tareasPendientes',
+                          subtitulo: 'Por entregar',
+                          acento: AppColors.statusWarning,
+                          valorKey: const Key('summary-tareas-value'),
+                        ),
+                        DashboardSummaryCard(
+                          icon: Icons.grade_outlined,
+                          etiqueta: 'Promedio',
+                          valor: promedio == 0
+                              ? '--'
+                              : promedio.toStringAsFixed(1),
+                          subtitulo: 'Calificaciones registradas',
+                          acento: AppColors.statusActive,
+                          valorKey: const Key('summary-promedio-value'),
+                        ),
+                      ] else ...<Widget>[
+                        DashboardSummaryCard(
+                          icon: Icons.fact_check_outlined,
+                          etiqueta: 'Entregas por calificar',
+                          valor: '$entregasPorCalificar',
+                          subtitulo: 'Pendientes de revision',
+                          acento: AppColors.statusWarning,
+                          valorKey: const Key('summary-tareas-value'),
+                        ),
+                        DashboardSummaryCard(
+                          icon: Icons.post_add_outlined,
+                          etiqueta: 'Tareas publicadas',
+                          valor: '$tareasPublicadas',
+                          subtitulo: 'En tus grupos',
+                          acento: AppColors.statusActive,
+                          valorKey: const Key('summary-promedio-value'),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 22),
@@ -2033,10 +2541,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         pressElevation: 0,
         backgroundColor: surfaceColor,
         selectedColor: selectedBg,
-        side: BorderSide(
-          color: selected ? selectedBg : borderColor,
-          width: 1,
-        ),
+        side: BorderSide(color: selected ? selectedBg : borderColor, width: 1),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         labelStyle: theme.textTheme.labelMedium?.copyWith(
           color: selected ? Colors.white : textPrimary,
@@ -2138,7 +2643,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         child: const Text(
-                          'Datos en cache',
+                          'Datos guardados',
                           style: TextStyle(
                             color: AppColors.statusWarning,
                             fontSize: 12,
@@ -2230,19 +2735,107 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // Vista 3: modulo de tareas del alumno o del docente segun el rol
   Widget _buildTareasSection(BuildContext context) {
     final Widget contenido = widget.sesion.rolBackend == 'estudiante'
-        ? TareasAlumnoView(
-            sesion: widget.sesion,
-            repository: _tareasRepository,
-          )
+        ? TareasAlumnoView(sesion: widget.sesion, repository: _tareasRepository)
         : TareasDocenteView(
             sesion: widget.sesion,
             repository: _tareasRepository,
+            seccionInicial: widget.abrirRevisarEntregas
+                ? SeccionDocenteTareas.revisar
+                : SeccionDocenteTareas.publicar,
           );
 
     return KeyedSubtree(
       key: const Key('dashboard-tareas-section'),
       child: contenido,
     );
+  }
+
+  // Vista de inscripciones conectada al catalogo y al backend academico
+  Widget _buildInscripcionesSection(BuildContext context) {
+    return InscripcionesView(
+      sesion: widget.sesion,
+      repository: widget.apiPortalRepository,
+      materias: _materias,
+      inscripciones: _inscripciones,
+      periodo: _periodoActual,
+      onActualizar: _cargarDatos,
+    );
+  }
+
+  // Vista de finanzas con estado de cuenta y pagos simulados
+  Widget _buildFinanzasSection(BuildContext context) {
+    return FinanzasView(
+      sesion: widget.sesion,
+      repository: widget.apiPortalRepository,
+    );
+  }
+
+  // Vista de horario semanal de referencia construida desde la carga academica
+  Widget _buildHorarioSection(BuildContext context) {
+    return HorarioView(
+      sesion: widget.sesion,
+      materias: _materias,
+      periodo: _periodoActual,
+      bloquesApi: _horarios,
+    );
+  }
+
+  // Vista de kardex con promedio, creditos e historial por periodo
+  Widget _buildKardexSection(BuildContext context) {
+    return KardexView(
+      sesion: widget.sesion,
+      materias: _materias,
+      inscripciones: _inscripciones,
+      calificaciones: _calificaciones,
+      periodo: _periodoActual,
+    );
+  }
+
+  // Construye unicamente las secciones visitadas para conservar estado sin cargas innecesarias
+  Widget _construirSeccion(
+    BuildContext context,
+    DashboardSection seccion, {
+    required double contentWidth,
+    required double horizontalPadding,
+  }) {
+    if (!_seccionesVisitadas.contains(seccion)) {
+      return const SizedBox.shrink();
+    }
+    switch (seccion) {
+      case DashboardSection.inicio:
+        return _buildInicioSection(
+          context,
+          contentWidth: contentWidth,
+          horizontalPadding: horizontalPadding,
+        );
+      case DashboardSection.cursos:
+        return _buildCursosSection(
+          context,
+          contentWidth: contentWidth,
+          horizontalPadding: horizontalPadding,
+        );
+      case DashboardSection.tareas:
+        return _buildTareasSection(context);
+      case DashboardSection.inscripciones:
+        return _buildInscripcionesSection(context);
+      case DashboardSection.finanzas:
+        return _buildFinanzasSection(context);
+      case DashboardSection.horario:
+        return _buildHorarioSection(context);
+      case DashboardSection.kardex:
+        return _buildKardexSection(context);
+      case DashboardSection.analitica:
+        return AnaliticaView(
+          sesion: widget.sesion,
+          repository: widget.apiPortalRepository,
+        );
+      case DashboardSection.perfil:
+        return _buildPerfilSection(
+          context,
+          contentWidth: contentWidth,
+          horizontalPadding: horizontalPadding,
+        );
+    }
   }
 
   // Vista 4: Perfil con datos de cuenta, unico toggle de tema y unico cierre de sesion
@@ -2263,12 +2856,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
     final bool stackedRows = contentWidth < 460;
-
-    final String shardTexto = widget.sesion.idCampus == 1
-        ? 'Shard 1 (Campus Central)'
-        : (widget.sesion.idCampus == 2
-              ? 'Shard 2 (Campus Sur)'
-              : 'Sin shard asignado');
 
     Widget buildProfileRow(String etiqueta, String valor) {
       if (stackedRows) {
@@ -2395,15 +2982,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Divider(height: 1, color: borderColor),
                   const SizedBox(height: 8),
                   buildProfileRow('Correo', widget.sesion.correoInstitucional),
-                  buildProfileRow(
-                    'Rol',
-                    '${widget.sesion.rolEtiqueta} (${widget.sesion.rolBackend})',
-                  ),
+                  buildProfileRow('Rol', widget.sesion.rolEtiqueta),
                   buildProfileRow('Campus', widget.sesion.campusEtiqueta),
-                  buildProfileRow('Shard', shardTexto),
                   buildProfileRow(
                     'Vigencia de sesion',
                     _formatearExpiracion(widget.sesion.expiraEn),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      OutlinedButton.icon(
+                        key: const Key('perfil-ir-inscripciones'),
+                        onPressed: () =>
+                            _seleccionarSeccion(DashboardSection.inscripciones),
+                        icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+                        label: const Text('Inscripciones'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('perfil-ir-finanzas'),
+                        onPressed: () =>
+                            _seleccionarSeccion(DashboardSection.finanzas),
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Finanzas'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('perfil-ir-horario'),
+                        onPressed: () =>
+                            _seleccionarSeccion(DashboardSection.horario),
+                        icon: const Icon(Icons.schedule_outlined, size: 16),
+                        label: const Text('Horario'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('perfil-ir-kardex'),
+                        onPressed: () =>
+                            _seleccionarSeccion(DashboardSection.kardex),
+                        icon: const Icon(Icons.school_outlined, size: 16),
+                        label: const Text('Kardex'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Divider(height: 1, color: borderColor),
@@ -2473,24 +3091,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: IndexedStack(
                 index: _seccionActiva.index,
                 children: <Widget>[
-                  _buildInicioSection(
-                    context,
-                    contentWidth: contentAreaWidth,
-                    horizontalPadding: horizontalPadding,
-                  ),
-                  _buildCursosSection(
-                    context,
-                    contentWidth: contentAreaWidth,
-                    horizontalPadding: horizontalPadding,
-                  ),
-                  _tareasVisitada
-                      ? _buildTareasSection(context)
-                      : const SizedBox.shrink(),
-                  _buildPerfilSection(
-                    context,
-                    contentWidth: contentAreaWidth,
-                    horizontalPadding: horizontalPadding,
-                  ),
+                  for (final DashboardSection seccion
+                      in DashboardSection.values)
+                    _construirSeccion(
+                      context,
+                      seccion,
+                      contentWidth: contentAreaWidth,
+                      horizontalPadding: horizontalPadding,
+                    ),
                 ],
               ),
             ),
@@ -2522,12 +3130,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   child: NavigationBar(
                     key: const Key('dashboard-bottom-nav'),
-                    selectedIndex: _seccionActiva.index,
-                    onDestinationSelected: (int index) =>
-                        _seleccionarSeccion(DashboardSection.values[index]),
+                    selectedIndex: _indiceNavegacionMovil(),
+                    onDestinationSelected: _seleccionarDestinoMovil,
                     backgroundColor: surfaceColor,
                     indicatorColor: indicatorColor,
                     elevation: 0,
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.alwaysShow,
                     destinations: const <NavigationDestination>[
                       NavigationDestination(
                         icon: Icon(Icons.dashboard_outlined),
@@ -2545,9 +3154,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         label: 'Tareas',
                       ),
                       NavigationDestination(
+                        icon: Icon(Icons.payments_outlined),
+                        selectedIcon: Icon(Icons.payments),
+                        label: 'Finanzas',
+                      ),
+                      NavigationDestination(
                         icon: Icon(Icons.person_outline),
                         selectedIcon: Icon(Icons.person),
                         label: 'Perfil',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.more_horiz),
+                        selectedIcon: Icon(Icons.more_horiz),
+                        label: 'Mas',
                       ),
                     ],
                   ),

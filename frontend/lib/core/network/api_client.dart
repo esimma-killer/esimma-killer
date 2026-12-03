@@ -103,11 +103,11 @@ class ApiClient {
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
-    }
 
-    final int? campusId = await campusIdProvider?.call();
-    if (campusId != null) {
-      headers['X-Campus-ID'] = campusId.toString();
+      final int? campusId = await campusIdProvider?.call();
+      if (campusId != null) {
+        headers['X-Campus-ID'] = campusId.toString();
+      }
     }
 
     if (extraHeaders != null) {

@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/network/api_client.dart';
+import 'core/navigation/destinos_app.dart';
+import 'core/navigation/url_navegacion.dart';
 import 'core/services/window_title_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/api_portal_repository.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/http_auth_repository.dart';
-import 'data/repositories/mock_tareas_repository.dart';
+import 'data/repositories/tareas_api_repository.dart';
 import 'data/repositories/tareas_repository.dart';
 import 'domain/entities/usuario_sesion.dart';
 import 'domain/exceptions/api_exception.dart';
@@ -64,6 +66,11 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   String? _moduloActivo;
   String? _mensajeSesionExpirada;
   bool _cargandoInicial = true;
+  DashboardSection _seccionInicial = DashboardSection.inicio;
+  bool _abrirPublicarTarea = false;
+  bool _abrirRevisarEntregas = false;
+  String? _rutaPendiente;
+  String _rutaActual = '/portal';
 
   bool _isDarkMode = false;
   bool _esProfesor = false;
@@ -85,8 +92,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
           reloj: _reloj,
         );
     _apiPortalRepository = ApiPortalRepository(_apiClient);
-    // Instancia unica del mock para conservar tareas entre sesiones de la app
-    _tareasRepository = widget.tareasRepository ?? MockTareasRepository();
+    // Repositorio real de tareas conectado a los endpoints academicos
+    _tareasRepository = widget.tareasRepository ?? TareasApiRepository(_apiClient);
 
     // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
     _apiClient.tokenProvider = () async => _sesion?.token;
@@ -98,6 +105,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
     _sesion = widget.sesionInicial;
     _moduloActivo = widget.moduloInicial;
     _cargandoInicial = widget.sesionInicial == null;
+    _rutaPendiente = rutaInicial();
+    escucharRuta(_aplicarRutaExterna);
     if (_sesion != null) {
       _esProfesor = _sesion!.rolBackend != 'estudiante';
       _tabTitle = 'LumenUAA | ${_sesion!.rolEtiqueta} - Inicio';
@@ -140,6 +149,9 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
 
   // Redirige al login cuando el backend rechaza la sesion por 401 y no se pudo renovar
   Future<void> _manejarExpiracionDesdeApi(String motivo) async {
+    if (_sesion == null && _mensajeSesionExpirada != null) {
+      return;
+    }
     await _authRepository.cerrarSesion();
     if (!mounted) {
       return;
@@ -199,6 +211,11 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _aplicarTituloDirecto(
         'LumenUAA | ${_sesion!.rolEtiqueta} - $_vistaActual',
       );
+      final String? ruta = _rutaPendiente;
+      if (ruta != null) {
+        _rutaPendiente = null;
+        _aplicarRuta(ruta);
+      }
     } else {
       _aplicarTituloDirecto('LumenUAA | Portal Academico');
     }
@@ -243,15 +260,224 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   }
 
   // Abre directamente el panel del modulo validando primero que la sesion siga vigente
-  Future<void> _abrirModuloAutenticado(String destino) async {
+  Future<void> _abrirModuloAutenticado(DestinoAula destino) async {
     final bool vigente = await _verificarVigenciaSesionActiva();
     if (!vigente || !mounted || _sesion == null) {
       return;
     }
+    if (destino == DestinoAula.siima) {
+      setState(() {
+        _moduloActivo = 'E-SIIMA';
+        _vistaActual = 'E-SIIMA';
+        _rutaActual = '/siima';
+      });
+      _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - E-SIIMA');
+      actualizarRuta('/siima');
+      return;
+    }
+
     setState(() {
-      _moduloActivo = destino;
+      _moduloActivo = 'Aula Virtual';
+      _seccionInicial = _seccionParaDestino(destino);
+      _abrirPublicarTarea = destino == DestinoAula.tareasPublicar;
+      _abrirRevisarEntregas = destino == DestinoAula.tareasRevisar;
+      _vistaActual = destino.etiqueta;
+      _rutaActual = '/aula/${_slugDestino(destino)}';
     });
-    _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - $destino');
+    _aplicarTituloDirecto(
+      'LumenUAA | ${_sesion!.rolEtiqueta} - ${destino.etiqueta}',
+    );
+    actualizarRuta(_rutaActual);
+  }
+
+  // Traduce un destino del portal a la seccion interna del dashboard
+  DashboardSection _seccionParaDestino(DestinoAula destino) {
+    switch (destino) {
+      case DestinoAula.inicio:
+      case DestinoAula.siima:
+        return DashboardSection.inicio;
+      case DestinoAula.cursos:
+        return DashboardSection.cursos;
+      case DestinoAula.tareas:
+      case DestinoAula.tareasPublicar:
+      case DestinoAula.tareasRevisar:
+        return DashboardSection.tareas;
+      case DestinoAula.inscripciones:
+        return DashboardSection.inscripciones;
+      case DestinoAula.finanzas:
+        return DashboardSection.finanzas;
+      case DestinoAula.horario:
+        return DashboardSection.horario;
+      case DestinoAula.kardex:
+        return DashboardSection.kardex;
+      case DestinoAula.analitica:
+        return DashboardSection.analitica;
+      case DestinoAula.perfil:
+        return DashboardSection.perfil;
+    }
+  }
+
+  // Slug de URL asociado a cada destino
+  String _slugDestino(DestinoAula destino) {
+    switch (destino) {
+      case DestinoAula.inicio:
+        return 'inicio';
+      case DestinoAula.cursos:
+        return 'cursos';
+      case DestinoAula.tareas:
+        return 'tareas';
+      case DestinoAula.tareasPublicar:
+        return 'tareas';
+      case DestinoAula.tareasRevisar:
+        return 'tareas';
+      case DestinoAula.inscripciones:
+        return 'inscripciones';
+      case DestinoAula.finanzas:
+        return 'finanzas';
+      case DestinoAula.horario:
+        return 'horario';
+      case DestinoAula.kardex:
+        return 'kardex';
+      case DestinoAula.analitica:
+        return 'analitica';
+      case DestinoAula.perfil:
+        return 'perfil';
+      case DestinoAula.siima:
+        return 'siima';
+    }
+  }
+
+  DestinoAula? _destinoDesdeSlug(String slug) {
+    switch (slug.toLowerCase()) {
+      case 'inicio':
+        return DestinoAula.inicio;
+      case 'cursos':
+        return DestinoAula.cursos;
+      case 'tareas':
+        return DestinoAula.tareas;
+      case 'inscripciones':
+        return DestinoAula.inscripciones;
+      case 'finanzas':
+        return DestinoAula.finanzas;
+      case 'horario':
+        return DestinoAula.horario;
+      case 'kardex':
+        return DestinoAula.kardex;
+      case 'analitica':
+        return DestinoAula.analitica;
+      case 'perfil':
+        return DestinoAula.perfil;
+      default:
+        return null;
+    }
+  }
+
+  // Aplica una ruta del navegador al estado de la aplicacion
+  void _aplicarRuta(String ruta) {
+    if (!mounted) {
+      return;
+    }
+    final List<String> partes = ruta
+        .split('/')
+        .where((String parte) => parte.isNotEmpty)
+        .toList();
+    if (partes.isEmpty || partes.first.toLowerCase() == 'portal') {
+      _irAlPortal();
+      return;
+    }
+
+    if (partes.first.toLowerCase() == 'siima') {
+      setState(() {
+        _moduloActivo = 'E-SIIMA';
+        _vistaActual = 'E-SIIMA';
+        _rutaActual = '/siima';
+      });
+      _aplicarTituloDirecto('LumenUAA | ${_sesion!.rolEtiqueta} - E-SIIMA');
+      return;
+    }
+
+    if (partes.first.toLowerCase() == 'aula') {
+      final String slug = partes.length > 1 ? partes[1] : 'inicio';
+      final DestinoAula destino =
+          _destinoDesdeSlug(slug) ?? DestinoAula.inicio;
+      setState(() {
+        _moduloActivo = 'Aula Virtual';
+        _seccionInicial = _seccionParaDestino(destino);
+        _abrirPublicarTarea = false;
+        _abrirRevisarEntregas = false;
+        _vistaActual = destino.etiqueta;
+        _rutaActual = '/aula/${_slugDestino(destino)}';
+      });
+      _aplicarTituloDirecto(
+        'LumenUAA | ${_sesion!.rolEtiqueta} - ${destino.etiqueta}',
+      );
+      return;
+    }
+
+    _irAlPortal();
+  }
+
+  // Callback del navegador para atras/adelante y enlaces directos
+  void _aplicarRutaExterna(String ruta) {
+    if (ruta.isEmpty || ruta == _rutaActual) {
+      return;
+    }
+    if (_sesion == null) {
+      _rutaPendiente = ruta;
+      return;
+    }
+    _aplicarRuta(ruta);
+  }
+
+  void _irAlPortal() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _moduloActivo = null;
+      _seccionInicial = DashboardSection.inicio;
+      _vistaActual = 'Inicio';
+      _rutaActual = '/portal';
+    });
+    _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    actualizarRuta('/portal');
+  }
+
+  // Actualiza la URL visible al cambiar de seccion dentro de Aula Virtual
+  void _sincronizarRutaAula(String vista) {
+    final String slug = switch (vista) {
+      'Inicio' => 'inicio',
+      'Cursos' => 'cursos',
+      'Tareas' => 'tareas',
+      'Inscripciones' => 'inscripciones',
+      'Finanzas' => 'finanzas',
+      'Horario' => 'horario',
+      'Kardex' => 'kardex',
+      'Analitica' => 'analitica',
+      'Perfil' => 'perfil',
+      _ => 'inicio',
+    };
+    final String ruta = '/aula/$slug';
+    if (_rutaActual != ruta) {
+      _rutaActual = ruta;
+      actualizarRuta(ruta);
+    }
+  }
+
+  // Abre un modulo de Aula Virtual desde el hub de E-SIIMA
+  void _abrirModuloDesdeSiima(DestinoAula destino) {
+    setState(() {
+      _moduloActivo = 'Aula Virtual';
+      _seccionInicial = _seccionParaDestino(destino);
+      _abrirPublicarTarea = destino == DestinoAula.tareasPublicar;
+      _abrirRevisarEntregas = destino == DestinoAula.tareasRevisar;
+      _vistaActual = destino.etiqueta;
+      _rutaActual = '/aula/${_slugDestino(destino)}';
+    });
+    _aplicarTituloDirecto(
+      'LumenUAA | ${_sesion!.rolEtiqueta} - ${destino.etiqueta}',
+    );
+    actualizarRuta(_rutaActual);
   }
 
   // Actualiza el estado global cuando el login y la verificacion MFA concluyen
@@ -262,8 +488,19 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _moduloActivo = null;
       _mensajeSesionExpirada = null;
       _vistaActual = 'Inicio';
+      _seccionInicial = DashboardSection.inicio;
+      _abrirPublicarTarea = false;
+      _abrirRevisarEntregas = false;
     });
     _aplicarTituloDirecto('LumenUAA | ${sesion.rolEtiqueta} - Inicio');
+    final String? ruta = _rutaPendiente;
+    if (ruta != null) {
+      _rutaPendiente = null;
+      _aplicarRuta(ruta);
+    } else {
+      _rutaActual = '/portal';
+      actualizarRuta('/portal');
+    }
   }
 
   // Cierra la sesion actual y regresa a la pantalla de inicio de sesion conservando el tema
@@ -276,8 +513,13 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _sesion = null;
       _moduloActivo = null;
       _mensajeSesionExpirada = null;
+      _seccionInicial = DashboardSection.inicio;
+      _abrirPublicarTarea = false;
+      _abrirRevisarEntregas = false;
+      _rutaActual = '/portal';
     });
     _aplicarTituloDirecto('LumenUAA | Portal Academico');
+    actualizarRuta('/portal');
   }
 
   // Reintenta la conectividad contra /api/v1/health desde el banner offline
@@ -367,31 +609,31 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
-        onAbrirPortalPublico: () {
-          setState(() {
-            _moduloActivo = null;
-          });
-          _actualizarTitulo(vista: 'Inicio');
-        },
+        onAbrirDestino: _abrirModuloDesdeSiima,
+        onAbrirPortalPublico: _irAlPortal,
       );
     }
 
     if (_moduloActivo != null) {
       return DashboardScreen(
+        key: ValueKey<String>(
+          'dashboard-${_seccionInicial.name}-$_abrirPublicarTarea-$_abrirRevisarEntregas',
+        ),
         sesion: _sesion!,
         apiPortalRepository: _apiPortalRepository,
         modoOfflineListenable: _apiClient.modoOfflineNotifier,
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
         onCerrarSesion: _manejarCerrarSesion,
-        onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
-        tareasRepository: _tareasRepository,
-        onAbrirPortalPublico: () {
-          setState(() {
-            _moduloActivo = null;
-          });
-          _actualizarTitulo(vista: 'Inicio');
+        onSectionChanged: (String vista) {
+          _actualizarTitulo(vista: vista);
+          _sincronizarRutaAula(vista);
         },
+        tareasRepository: _tareasRepository,
+        seccionInicial: _seccionInicial,
+        abrirPublicarTarea: _abrirPublicarTarea,
+        abrirRevisarEntregas: _abrirRevisarEntregas,
+        onAbrirPortalPublico: _irAlPortal,
       );
     }
 
@@ -403,7 +645,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       onRoleChanged: (bool esProfesor) =>
           _actualizarTitulo(esProfesor: esProfesor),
       onSectionChanged: (String vista) => _actualizarTitulo(vista: vista),
-      onLoginRequested: (String destino) => _abrirModuloAutenticado(destino),
+      onLoginRequested: _abrirModuloAutenticado,
     );
   }
 

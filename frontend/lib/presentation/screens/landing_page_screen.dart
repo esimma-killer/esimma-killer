@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/navigation/destinos_app.dart';
+import '../../core/navigation/enlaces_externos.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/repositories/portal_repository.dart';
 import '../../domain/entities/aviso_institucional.dart';
@@ -9,6 +11,7 @@ import '../../domain/entities/portal_models.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../widgets/campus_services_section.dart';
 import '../widgets/daily_summary_and_live_campus_widgets.dart';
+import '../widgets/dialogos_portal.dart';
 import '../widgets/hover_animated_card.dart';
 import '../widgets/interactive_campus_map_section.dart';
 import '../widgets/notices_carousel.dart';
@@ -25,7 +28,7 @@ class LandingPageScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final ValueChanged<bool>? onRoleChanged;
   final ValueChanged<String>? onSectionChanged;
-  final ValueChanged<String>? onLoginRequested;
+  final ValueChanged<DestinoAula>? onLoginRequested;
   final UsuarioSesion? usuarioAutenticado;
   final VoidCallback? onCerrarSesion;
   final PortalRepository repository;
@@ -221,6 +224,16 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     setState(() {
       _idCampusSeleccionado = nuevoCampus;
     });
+    final UsuarioSesion? sesion = widget.usuarioAutenticado;
+    if (sesion?.idCampus != null && nuevoCampus != sesion!.idCampus) {
+      mostrarAvisoPortal(
+        context,
+        titulo: 'Campus del portal',
+        mensaje:
+            'El contenido del portal se filtro a ${nuevoCampus == 1 ? 'Campus Central' : 'Campus Sur'}. '
+            'Aula Virtual conserva el campus de tu sesion: ${sesion.campusEtiqueta}.',
+      );
+    }
   }
 
   // Navega a otra pantalla o ventana dedicada del portal y posiciona el scroll al inicio
@@ -258,20 +271,39 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     }
   }
 
-  // Redirige al modulo autenticado o al Login si la pantalla se usa de forma aislada
-  void _mostrarAvisoAcceso(String destino) {
-    if (widget.onLoginRequested != null) {
-      widget.onLoginRequested!(destino);
+  // Confirma el cierre de sesion con el dialogo unificado del portal
+  Future<void> _confirmarCerrarSesionDesdePortal() async {
+    final bool confirmado = await confirmarCierreSesion(context);
+    if (confirmado) {
+      widget.onCerrarSesion?.call();
+    }
+  }
+
+  // Resuelve la accion del portal a un destino real, un enlace externo o un aviso
+  void _mostrarAvisoAcceso(String accion) {
+    final DestinoAula? destino = NavegacionPortal.destinoParaAccion(accion);
+    if (destino != null) {
+      if (widget.onLoginRequested != null) {
+        widget.onLoginRequested!(destino);
+        return;
+      }
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext routeContext) => LoginScreen(
+            onLoginExitoso: (_) => Navigator.of(routeContext).pop(),
+          ),
+        ),
+      );
       return;
     }
 
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (BuildContext routeContext) => LoginScreen(
-          onLoginExitoso: (_) => Navigator.of(routeContext).pop(),
-        ),
-      ),
-    );
+    final String? enlace = NavegacionPortal.enlaceExternoPara(accion);
+    if (enlace != null) {
+      abrirEnlaceExterno(context, enlace);
+      return;
+    }
+
+    mostrarProximamente(context, accion);
   }
 
   // Abre el buscador rapido para localizar edificios, servicios o tramites y abrir su ventana
@@ -1058,7 +1090,7 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
               >[
                 const PopupMenuDivider(),
                 PopupMenuItem<SesionUsuarioUaa>(
-                  onTap: widget.onCerrarSesion,
+                  onTap: _confirmarCerrarSesionDesdePortal,
                   child: const Row(
                     children: <Widget>[
                       Icon(
@@ -1868,7 +1900,7 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
                   ),
                   onTap: () {
                     Navigator.of(context).pop();
-                    widget.onCerrarSesion!();
+                    _confirmarCerrarSesionDesdePortal();
                   },
                 ),
               ],

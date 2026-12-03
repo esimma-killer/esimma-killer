@@ -43,9 +43,9 @@ void main() {
 
     expect(find.byKey(const Key('siima-placeholder-screen')), findsOneWidget);
     expect(find.text('E-SIIMA'), findsWidgets);
-    expect(find.text('Proximamente'), findsOneWidget);
+    expect(find.text('Proximamente'), findsWidgets);
     expect(find.text('Inscripciones'), findsOneWidget);
-    expect(find.text('Horarios'), findsOneWidget);
+    expect(find.text('Horario'), findsOneWidget);
     expect(find.text('Puntos humanistas'), findsOneWidget);
     expect(find.text('Anuncios y tramites'), findsOneWidget);
     expect(find.text('Hola, Docente'), findsOneWidget);
@@ -70,6 +70,9 @@ void main() {
     await tester.tap(find.byKey(const Key('siima-back-button')));
     await tester.tap(find.byKey(const Key('siima-theme-toggle')));
     await tester.tap(find.byKey(const Key('siima-logout-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('logout-confirm-button')));
+    await tester.pumpAndSettle();
 
     expect(regreso, 1);
     expect(tema, 1);

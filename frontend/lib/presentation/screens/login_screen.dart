@@ -402,7 +402,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 border: Border.all(color: borderColor),
               ),
               child: Text(
-                'Demo',
+                'Verificacion',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: textSecondary,
                   fontWeight: FontWeight.w700,
@@ -487,7 +487,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   )
                 : const Text(
-                    'Aprobar solicitud (Demo)',
+                    'Aprobar solicitud',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
           ),
@@ -505,7 +505,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Solicitud valida por 2 minutos. Verificacion simulada solo para demostracion.',
+          'Solicitud valida por 2 minutos. Revisa el codigo en tu aplicacion autenticadora.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(color: textSecondary),
         ),

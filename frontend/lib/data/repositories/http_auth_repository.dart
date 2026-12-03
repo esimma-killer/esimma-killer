@@ -203,7 +203,7 @@ class HttpAuthRepository implements AuthRepository {
       }
       if (excepcion.esFalloDeRed) {
         throw const AuthException(
-          'No hay conexion con el servidor institucional. Verifica que la API este activa e intenta nuevamente.',
+          'No hay conexion con el servidor institucional. Verifica tu conexion e intenta nuevamente.',
         );
       }
       throw AuthException(excepcion.message);

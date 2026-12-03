@@ -1,5 +1,6 @@
 """Esquemas Pydantic v2 para validacion de entrada y contratos OpenAPI (/docs)."""
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field, StrictFloat, StrictInt
@@ -189,9 +190,10 @@ class EntregaTareaRequest(BaseModel):
     id_tarea: str = Field(..., min_length=3, examples=["TAR-001"])
     alumno_matricula: str = Field(..., min_length=3, examples=["ID345678"])
     archivo_url: str = Field(
-        ...,
-        min_length=5,
-        examples=["https://storage.uaa.mx/entregas/practica01_sharding.pdf"],
+        default="",
+        max_length=500,
+        examples=["https://storage.uaa.mx/entregas/practica01.pdf"],
+        description="URL opcional del archivo; puede enviarse solo contenido de texto.",
     )
     contenido_texto: str = Field(
         default="contenido_sintetico_entrega_uaa",
@@ -210,6 +212,75 @@ class EntregaTareaResponse(BaseModel):
     hash_sha256: str
     estado_entrega: str
     es_entrega_a_tiempo: bool
+    materia_clave: str | None = None
+    materia_nombre: str | None = None
+    id_campus: int | None = None
+    titulo_tarea: str | None = None
+    ponderacion: float | None = None
+    calificacion: float | None = None
+    retroalimentacion: str | None = None
+    fecha_calificacion: str | None = None
+
+
+class TareaCreateRequest(BaseModel):
+    """Solicitud de publicacion de una tarea desde el panel docente."""
+
+    id_tarea: str | None = Field(default=None, max_length=40)
+    materia_clave: str = Field(..., min_length=2, max_length=20)
+    titulo: str = Field(..., min_length=3, max_length=200)
+    descripcion: str = Field(default="", max_length=2000)
+    fecha_limite: datetime
+    ponderacion: StrictFloat | StrictInt = Field(..., gt=0, le=100)
+
+
+class TareaResponse(BaseModel):
+    """Tarea enriquecida con materia, campus y estado para el alumno."""
+
+    id_tarea: str
+    materia_clave: str
+    materia_nombre: str
+    titulo: str
+    descripcion: str
+    fecha_limite: str
+    ponderacion: float
+    id_campus: int
+    estado: str = "PENDIENTE"
+    calificacion: float | None = None
+    retroalimentacion: str | None = None
+    id_entrega: str | None = None
+
+
+class CalificarEntregaRequest(BaseModel):
+    """Solicitud de calificacion y retroalimentacion de una entrega."""
+
+    calificacion: StrictFloat | StrictInt = Field(..., ge=0, le=10)
+    retroalimentacion: str = Field(default="", max_length=2000)
+
+
+class CalificacionResponse(BaseModel):
+    """Calificacion final de una materia en un periodo."""
+
+    alumno_matricula: str
+    materia_clave: str
+    materia_nombre: str
+    periodo: str
+    valor_ponderado: float
+    esta_aprobada: bool
+    retroalimentacion: str
+
+
+class HorarioResponse(BaseModel):
+    """Bloque de horario semanal de una materia."""
+
+    materia_clave: str
+    materia_nombre: str
+    dia: str
+    hora_inicio: str
+    hora_fin: str
+    aula: str
+    docente: str
+    id_campus: int
+    periodo: str
 
 
 class PagoCreateRequest(BaseModel):

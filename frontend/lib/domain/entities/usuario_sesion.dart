@@ -61,16 +61,11 @@ class UsuarioSesion {
     }
   }
 
-  // Devuelve el campus con su shard asignado para la vista de sesion activa
-  String get campusConShard {
-    if (idCampus == 1) {
-      return 'Campus Central - Shard 1';
-    }
-    if (idCampus == 2) {
-      return 'Campus Sur - Shard 2';
-    }
-    return 'Sin campus asignado';
-  }
+  // Nombre legible del campus usado en encabezados y resumenes
+  String get campusNombre => campusEtiqueta;
+
+  // Alias compatible con codigo previo; nunca expone detalles tecnicos
+  String get campusConShard => campusEtiqueta;
 
   // Indica si la sesion actual ya supero su fecha de expiracion
   bool estaExpirada([DateTime? referencia]) {

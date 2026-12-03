@@ -151,8 +151,33 @@ void main() {
     await tester.tap(find.text('Calificaciones'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('calificaciones-alumno-view')), findsOneWidget);
-    expect(find.text('8.8 / 10'), findsOneWidget);
+    expect(find.byKey(const Key('acta-docente-view')), findsOneWidget);
+    expect(find.text('Acta de calificaciones'), findsOneWidget);
+    expect(find.text('Practica 01: Organizacion de datos por campus'), findsWidgets);
+  });
+
+  testWidgets('muestra el acta docente con entregas y abre la calificacion', (
+    WidgetTester tester,
+  ) async {
+    await prepararVista(tester, width: 1200);
+
+    await tester.tap(find.text('Calificaciones'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('acta-docente-view')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('acta-tarea-TAR-002')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('acta-entrega-ENT-002')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('acta-calificar-ENT-002')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('calificar-entrega-form')), findsOneWidget);
   });
 
   testWidgets('no desborda en anchos moviles, tablet y escritorio', (

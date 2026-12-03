@@ -95,8 +95,8 @@ class _PromedioCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isDark = theme.brightness == Brightness.dark;
     final Color color = promedio >= 6
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
 
     return Card(
       key: const Key('promedio-alumno'),
@@ -162,8 +162,8 @@ class _CalificacionCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
     final Color color = calificacion.aprobada
-        ? AppColors.statusActive
-        : AppColors.statusError;
+        ? AppColors.statusActiveFor(theme.brightness)
+        : AppColors.statusErrorFor(theme.brightness);
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
