@@ -73,8 +73,11 @@ openssl x509 -req \
   -extfile "${CERT_DIR}/san.cnf" \
   -extensions v3_req
 
-# 5. Permisos estrictos sobre llaves privadas (Principio de minimo privilegio)
-chmod 600 "${CERT_DIR}/ca.key" "${CERT_DIR}/server.key"
+# 5. Generar bundle PEM combinado para MongoDB (--tlsCertificateKeyFile)
+cat "${CERT_DIR}/server.crt" "${CERT_DIR}/server.key" > "${CERT_DIR}/server.pem"
+
+# 6. Permisos estrictos sobre llaves privadas (Principio de minimo privilegio)
+chmod 600 "${CERT_DIR}/ca.key" "${CERT_DIR}/server.key" "${CERT_DIR}/server.pem"
 chmod 644 "${CERT_DIR}/ca.crt" "${CERT_DIR}/server.crt"
 rm -f "${CERT_DIR}/server.csr" "${CERT_DIR}/san.cnf"
 

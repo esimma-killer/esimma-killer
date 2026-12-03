@@ -1,6 +1,6 @@
 # ==============================================================================
 # Orquestacion Distribuida con Canal Cifrado TLS/HTTPS y Aislamiento de Red
-# Issue #31 [EF-DEVOPS] — E-SIIMA Killer (E-SIIMA 3) — UAA
+# Issue #31 / EPIC #5 — E-SIIMA Killer (E-SIIMA 3) — UAA
 #
 # Requisitos previos:
 #   bash devops/tls/generate_certs.sh   (o .\devops\tls\generate_certs.ps1)
@@ -50,10 +50,13 @@ services:
       ENVIRONMENT: "production-distributed"
       DEBUG: "false"
       API_V1_PREFIX: "/api/v1"
-      CORS_ORIGINS: "https://localhost:8443,http://localhost:3000,http://localhost:8080"
-      SHARD_CENTRAL_DSN: "postgresql://esimma_user:synthetic_pass_only@postgres-central:5432/esimma_central?sslmode=require"
-      SHARD_SUR_DSN: "postgresql://esimma_user:synthetic_pass_only@postgres-sur-remoto:5432/esimma_sur?sslmode=require"
-      MONGO_URI: "mongodb://mongodb:27017/esimma_analytics"
+      JWT_SECRET: "${JWT_SECRET:-esimma-distributed-synthetic-secret-override-in-vps}"
+      CORS_ORIGINS: "https://localhost:8443,https://127.0.0.1:8443,http://localhost:3000,http://localhost:8080,http://localhost:8090,http://127.0.0.1:8090"
+      SHARD_CENTRAL_DSN: "postgresql://esimma_user:${POSTGRES_PASSWORD:-synthetic_pass_only}@postgres-central:5432/esimma_central?sslmode=require"
+      SHARD_SUR_DSN: "postgresql://esimma_user:${POSTGRES_PASSWORD:-synthetic_pass_only}@postgres-sur-remoto:5432/esimma_sur?sslmode=require"
+      MONGO_URI: "mongodb://mongodb:27017/esimma_analytics?tls=true&tlsCAFile=/etc/ssl/esimma/ca.crt"
+    volumes:
+      - ./devops/tls/certs/ca.crt:/etc/ssl/esimma/ca.crt:ro
     healthcheck:
       test:
         [
@@ -79,11 +82,12 @@ services:
     environment:
       POSTGRES_DB: esimma_central
       POSTGRES_USER: esimma_user
-      POSTGRES_PASSWORD: synthetic_pass_only
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-synthetic_pass_only}"
     volumes:
       - postgres_dist_central_data:/var/lib/postgresql/data
       - ./backend/database/postgresql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./backend/database/postgresql/02_vistas.sql:/docker-entrypoint-initdb.d/02_vistas.sql:ro
+      - ./backend/database/postgresql/04_fragmentacion_sensible.sql:/docker-entrypoint-initdb.d/04_fragmentacion_sensible.sql:ro
       - ./devops/tls/certs:/etc/ssl/esimma-src:ro
     entrypoint:
       [
@@ -107,11 +111,12 @@ services:
     environment:
       POSTGRES_DB: esimma_sur
       POSTGRES_USER: esimma_user
-      POSTGRES_PASSWORD: synthetic_pass_only
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-synthetic_pass_only}"
     volumes:
       - postgres_dist_sur_data:/var/lib/postgresql/data
       - ./backend/database/postgresql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./backend/database/postgresql/02_vistas.sql:/docker-entrypoint-initdb.d/02_vistas.sql:ro
+      - ./backend/database/postgresql/04_fragmentacion_sensible.sql:/docker-entrypoint-initdb.d/04_fragmentacion_sensible.sql:ro
       - ./devops/tls/certs:/etc/ssl/esimma-src:ro
     entrypoint:
       [
@@ -135,9 +140,28 @@ services:
     environment:
       MONGO_INITDB_DATABASE: "esimma_analytics"
     volumes:
+      - mongo_dist_data:/data/db
       - ./backend/database/mongodb/init_mongo_schemas.js:/docker-entrypoint-initdb.d/01_init_mongo_schemas.js:ro
+      - ./devops/tls/certs:/etc/ssl/esimma-src:ro
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /etc/mongo-tls && cp /etc/ssl/esimma-src/server.pem /etc/ssl/esimma-src/ca.crt /etc/mongo-tls/ && chown -R mongodb:mongodb /etc/mongo-tls && chmod 600 /etc/mongo-tls/server.pem && exec docker-entrypoint.sh mongod --tlsMode requireTLS --tlsCertificateKeyFile /etc/mongo-tls/server.pem --tlsCAFile /etc/mongo-tls/ca.crt --tlsAllowConnectionsWithoutCertificates",
+      ]
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--tls",
+          "--tlsCAFile",
+          "/etc/mongo-tls/ca.crt",
+          "--host",
+          "mongodb",
+          "--eval",
+          "db.adminCommand('ping')",
+        ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -162,3 +186,4 @@ networks:
 volumes:
   postgres_dist_central_data:
   postgres_dist_sur_data:
+  mongo_dist_data:
