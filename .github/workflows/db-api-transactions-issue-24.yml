@@ -18,6 +18,20 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: esimma_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: esimma_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esimma_user -d esimma_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Descargar el repositorio
@@ -35,9 +49,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Ejecutar pruebas de transacciones PostgreSQL
+      - name: Inicializar esquema y procedimientos en PostgreSQL
         run: |
-          pytest -o addopts="" tests/test_postgres_repositories.py -v \
+          python - <<'PY'
+          import pathlib
+          import psycopg
+
+          dsn = "postgresql://esimma_user:test_pass@localhost:5432/esimma_test"
+          with psycopg.connect(dsn, autocommit=True) as connection:
+              for nombre in (
+                  "database/postgresql/01_schema.sql",
+                  "database/postgresql/04_procedimientos_transaccionales.sql",
+              ):
+                  sql = pathlib.Path(nombre).read_text(encoding="utf-8")
+                  connection.pgconn.exec_(sql.encode("utf-8"))
+          PY
+
+      - name: Ejecutar pruebas de transacciones PostgreSQL
+        env:
+          TEST_PG_DSN: "postgresql://esimma_user:test_pass@localhost:5432/esimma_test"
+        run: |
+          pytest -o addopts="" \
+            tests/test_postgres_repositories.py \
+            tests/test_postgres_repositories_integration.py \
+            -v \
             --cov=src.repositories \
             --cov-report=term-missing \
             --cov-fail-under=80

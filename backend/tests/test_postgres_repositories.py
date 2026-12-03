@@ -3,7 +3,6 @@
 from typing import Any
 
 import pytest
-
 from src.core.config import Settings
 from src.repositories.academic_postgres import AcademicPostgresRepository
 from src.repositories.postgres import PostgresRepository
