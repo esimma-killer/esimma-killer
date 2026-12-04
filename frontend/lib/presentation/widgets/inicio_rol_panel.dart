@@ -111,16 +111,19 @@ class InicioRolPanel extends StatelessWidget {
                         icono: Icons.assignment_outlined,
                         etiqueta: 'Tareas pendientes',
                         valor: '$tareasPendientes',
+                        valorKey: const Key('summary-tareas-value'),
                       ),
                       _IndicadorRol(
                         icono: Icons.how_to_reg_outlined,
                         etiqueta: 'Materias inscritas',
                         valor: '$materiasInscritas',
+                        valorKey: const Key('summary-inscripciones-value'),
                       ),
                       _IndicadorRol(
                         icono: Icons.grade_outlined,
                         etiqueta: 'Promedio',
                         valor: promedioTexto,
+                        valorKey: const Key('summary-promedio-value'),
                       ),
                     ]
                   : <Widget>[
@@ -128,16 +131,19 @@ class InicioRolPanel extends StatelessWidget {
                         icono: Icons.post_add_outlined,
                         etiqueta: 'Tareas publicadas',
                         valor: '$tareasPublicadas',
+                        valorKey: const Key('summary-tareas-value'),
                       ),
                       _IndicadorRol(
                         icono: Icons.fact_check_outlined,
                         etiqueta: 'Entregas por calificar',
                         valor: '$entregasPorCalificar',
+                        valorKey: const Key('summary-promedio-value'),
                       ),
                       _IndicadorRol(
                         icono: Icons.groups_outlined,
                         etiqueta: 'Grupos activos',
                         valor: '$materiasInscritas',
+                        valorKey: const Key('summary-inscripciones-value'),
                       ),
                     ],
             ),
@@ -220,11 +226,13 @@ class _IndicadorRol extends StatelessWidget {
   final IconData icono;
   final String etiqueta;
   final String valor;
+  final Key? valorKey;
 
   const _IndicadorRol({
     required this.icono,
     required this.etiqueta,
     required this.valor,
+    this.valorKey,
   });
 
   @override
@@ -253,6 +261,7 @@ class _IndicadorRol extends StatelessWidget {
               children: <Widget>[
                 Text(
                   valor,
+                  key: valorKey,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),

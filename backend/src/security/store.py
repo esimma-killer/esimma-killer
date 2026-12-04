@@ -11,6 +11,7 @@ _USERS: dict[str, AuthUser] = {
         rol="estudiante",
         activo=True,
         id_campus=1,
+        nombre="Gael Emiliano Nafarrate",
     ),
     "profesor.central@edu.uaa.mx": AuthUser(
         id_usuario="2001",
@@ -19,6 +20,7 @@ _USERS: dict[str, AuthUser] = {
         rol="profesor",
         activo=True,
         id_campus=1,
+        nombre="David Montoya",
     ),
     "coordinador@edu.uaa.mx": AuthUser(
         id_usuario="3001",
@@ -27,6 +29,7 @@ _USERS: dict[str, AuthUser] = {
         rol="coordinador",
         activo=True,
         id_campus=None,
+        nombre="Francisco Javier Sanchez",
     ),
 }
 

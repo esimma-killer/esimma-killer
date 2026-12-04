@@ -13,3 +13,4 @@ class AuthUser:
     rol: str
     activo: bool = True
     id_campus: int | None = None
+    nombre: str = ""

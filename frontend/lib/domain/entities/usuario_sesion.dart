@@ -7,6 +7,7 @@ class UsuarioSesion {
   final String token;
   final String? refreshToken;
   final DateTime expiraEn;
+  final String? nombreCompleto;
 
   const UsuarioSesion({
     this.idUsuario,
@@ -16,6 +17,7 @@ class UsuarioSesion {
     required this.token,
     this.refreshToken,
     required this.expiraEn,
+    this.nombreCompleto,
   });
 
   // Devuelve una copia de la sesion actualizando tokens tras una renovacion JWT
@@ -32,7 +34,45 @@ class UsuarioSesion {
       token: nuevoToken,
       refreshToken: nuevoRefreshToken ?? refreshToken,
       expiraEn: nuevaExpiracion ?? expiraEn,
+      nombreCompleto: nombreCompleto,
     );
+  }
+
+  // Devuelve una copia de la sesion con el nombre visible actualizado
+  UsuarioSesion copiarConNombre(String nuevoNombre) {
+    return UsuarioSesion(
+      idUsuario: idUsuario,
+      correoInstitucional: correoInstitucional,
+      rolBackend: rolBackend,
+      idCampus: idCampus,
+      token: token,
+      refreshToken: refreshToken,
+      expiraEn: expiraEn,
+      nombreCompleto: nuevoNombre,
+    );
+  }
+
+  // Nombre legible para encabezados; usa el correo solo como respaldo
+  String get nombreVisible {
+    final String nombre = (nombreCompleto ?? '').trim();
+    if (nombre.isNotEmpty) {
+      return nombre;
+    }
+
+    final String local = correoInstitucional.split('@').first.trim();
+    final String limpio = local.replaceAll(RegExp(r'[0-9._-]+'), ' ').trim();
+    if (limpio.isEmpty) {
+      return rolEtiqueta;
+    }
+
+    return limpio
+        .split(RegExp(r'\s+'))
+        .where((String parte) => parte.isNotEmpty)
+        .map(
+          (String parte) =>
+              '${parte[0].toUpperCase()}${parte.substring(1).toLowerCase()}',
+        )
+        .join(' ');
   }
 
   // Devuelve la etiqueta visible del rol segun el contrato del backend

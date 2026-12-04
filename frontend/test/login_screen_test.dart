@@ -194,34 +194,39 @@ void main() {
 
         final List<(String, String, String, String)> casos =
             <(String, String, String, String)>[
-              ('al123456@edu.uaa.mx', 'Alumno123!', 'Alumno', 'Campus Central'),
+              (
+                'al123456@edu.uaa.mx',
+                'Alumno123!',
+                'Alumno de Prueba',
+                'Campus Central',
+              ),
               (
                 'alumno.central@edu.uaa.mx',
                 'AlumnoCentral123!',
-                'Alumno',
+                'Gael Emiliano Nafarrate',
                 'Campus Central',
               ),
               (
                 'docente00001@edu.uaa.mx',
                 'Docente123!',
-                'Docente',
+                'Docente de Prueba',
                 'Campus Central',
               ),
               (
                 'profesor.central@edu.uaa.mx',
                 'ProfesorCentral123!',
-                'Docente',
+                'David Montoya',
                 'Campus Central',
               ),
               (
                 'coordinador@edu.uaa.mx',
                 'Coordinador123!',
-                'Administrativo',
+                'Francisco Javier Sanchez',
                 'Sin campus asignado',
               ),
             ];
 
-        for (final (String correo, String clave, String rol, String campus)
+        for (final (String correo, String clave, String nombre, String campus)
             in casos) {
           final _MemoriaSecureStore store = _MemoriaSecureStore();
           final MockAuthRepository repo = crearRepositorioPrueba(store: store);
@@ -266,7 +271,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
 
           expect(find.byType(DashboardScreen), findsOneWidget);
-          expect(find.text('Bienvenido, $rol'), findsOneWidget);
+          expect(find.text('Bienvenido, $nombre'), findsOneWidget);
           expect(
             find.descendant(
               of: find.byKey(const Key('dashboard-campus-chip')),
