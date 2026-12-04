@@ -64,6 +64,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback onCerrarSesion;
   final VoidCallback? onAbrirPortalPublico;
+  final Future<void> Function(String nombre)? onCambiarNombre;
   final ValueChanged<String>? onSectionChanged;
   final ValueListenable<bool>? modoOfflineListenable;
   final DashboardSection seccionInicial;
@@ -80,6 +81,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onToggleTheme,
     required this.onCerrarSesion,
     this.onAbrirPortalPublico,
+    this.onCambiarNombre,
     this.onSectionChanged,
     this.modoOfflineListenable,
     this.seccionInicial = DashboardSection.inicio,
@@ -125,6 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   bool _calendarioExpandido = false;
   bool _notificacionesVistas = false;
   late final Set<DashboardSection> _seccionesVisitadas;
+  final List<DashboardSection> _historialSecciones = <DashboardSection>[];
   String? _errorMaterias;
 
   @override
@@ -262,6 +265,57 @@ class _DashboardScreenState extends State<DashboardScreen>
         _menuLateralColapsado = true;
       });
     }
+  }
+
+  // Pestana visible que anuncia el menu lateral oculto
+  Widget _buildHandleMenuLateral(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: 'Abrir menu',
+        child: Material(
+          color: isDark ? AppColors.darkSurface : AppColors.primaryNavy,
+          borderRadius: const BorderRadius.horizontal(
+            right: Radius.circular(6),
+          ),
+          child: InkWell(
+            key: const Key('dashboard-sidebar-handle'),
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(6),
+            ),
+            onTap: _mostrarMenuLateral,
+            child: Container(
+              width: 20,
+              height: 72,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.white24,
+                  ),
+                  right: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.white24,
+                  ),
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.white24,
+                  ),
+                ),
+                borderRadius: const BorderRadius.horizontal(
+                  right: Radius.circular(6),
+                ),
+              ),
+              child: Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: isDark ? AppColors.darkTextPrimary : Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // Abre el cajon lateral en celular y tablet con todos los destinos
@@ -433,13 +487,13 @@ class _DashboardScreenState extends State<DashboardScreen>
                   ),
                   if (widget.onAbrirPortalPublico != null)
                     ListTile(
-                      key: const Key('drawer-portal-button'),
+                      key: const Key('drawer-salir-aula'),
                       leading: Icon(
-                        Icons.public_outlined,
+                        Icons.exit_to_app_outlined,
                         color: textSecondary,
                       ),
                       title: Text(
-                        'Portal UAA',
+                        'Salir de Aula Virtual',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: textPrimary,
                         ),
@@ -599,16 +653,104 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
-  // Cambia la seccion activa y registra la visita para construirla solo una vez
-  void _seleccionarSeccion(DashboardSection nuevaSeccion) {
+  // Cambia la seccion activa, registra la visita y conserva el historial
+  void _seleccionarSeccion(
+    DashboardSection nuevaSeccion, {
+    bool registrarHistorial = true,
+  }) {
     if (_seccionActiva == nuevaSeccion) {
       return;
     }
     setState(() {
+      if (registrarHistorial) {
+        _historialSecciones.add(_seccionActiva);
+        if (_historialSecciones.length > 20) {
+          _historialSecciones.removeAt(0);
+        }
+      }
       _seccionActiva = nuevaSeccion;
       _seccionesVisitadas.add(nuevaSeccion);
     });
     widget.onSectionChanged?.call(_tituloSeccion(nuevaSeccion));
+  }
+
+  // Regresa a la seccion anterior o a Inicio si no hay historial
+  void _volverSeccionAnterior() {
+    if (_historialSecciones.isEmpty) {
+      if (_seccionActiva != DashboardSection.inicio) {
+        _seleccionarSeccion(DashboardSection.inicio, registrarHistorial: false);
+      }
+      return;
+    }
+    final DashboardSection anterior = _historialSecciones.removeLast();
+    _seleccionarSeccion(anterior, registrarHistorial: false);
+  }
+
+  // Vuelve a Inicio desde la primera miga del breadcrumb
+  void _irAInicioDesdeMigas() {
+    if (_seccionActiva == DashboardSection.inicio) {
+      return;
+    }
+    _historialSecciones.clear();
+    _seleccionarSeccion(DashboardSection.inicio, registrarHistorial: false);
+  }
+
+  // Breadcrumb de Aula Virtual con boton de regreso al historial interno
+  Widget _buildMigasPan(BuildContext context, {required Color color}) {
+    final ThemeData theme = Theme.of(context);
+    final bool mostrarVolver =
+        _seccionActiva != DashboardSection.inicio ||
+        _historialSecciones.isNotEmpty;
+
+    return Row(
+      children: <Widget>[
+        if (mostrarVolver)
+          IconButton(
+            key: const Key('dashboard-back-section-button'),
+            onPressed: _volverSeccionAnterior,
+            tooltip: 'Volver a la pantalla anterior',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.arrow_back, size: 20, color: color),
+          ),
+        Flexible(
+          child: InkWell(
+            key: const Key('breadcrumb-aula-virtual'),
+            onTap: _irAInicioDesdeMigas,
+            borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'Aula Virtual',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: color.withValues(alpha: 0.78),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Text(
+          ' / ',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: color.withValues(alpha: 0.55),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            _tituloSeccion(_seccionActiva),
+            key: const Key('dashboard-header-title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // Carga en paralelo materias, inscripciones y avisos con tolerancia independiente a fallos
@@ -868,7 +1010,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final Color textSecondary = isDark
         ? AppColors.darkTextSecondary
         : AppColors.lightTextSecondary;
-    final bool compactHeader = availableWidth < 640;
+    final bool compactHeader = availableWidth < 900;
 
     final bool mostrarChipEstado = _sinConexion || _desdeCache;
     final String estadoTexto = _sinConexion
@@ -994,6 +1136,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       onSelected: (String value) {
         if (value == 'perfil') {
           _seleccionarSeccion(DashboardSection.perfil);
+        } else if (value == 'salir') {
+          widget.onAbrirPortalPublico?.call();
         } else if (value == 'logout') {
           _confirmarCerrarSesion();
         }
@@ -1034,6 +1178,24 @@ class _DashboardScreenState extends State<DashboardScreen>
             ],
           ),
         ),
+        if (widget.onAbrirPortalPublico != null)
+          const PopupMenuItem<String>(
+            key: Key('dashboard-menu-salir-aula'),
+            value: 'salir',
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.exit_to_app_outlined, size: 18),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Salir de Aula Virtual',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
         const PopupMenuItem<String>(
           key: Key('dashboard-menu-logout'),
           value: 'logout',
@@ -1065,48 +1227,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
 
-    final Widget? backToPortalCompact = widget.onAbrirPortalPublico == null
-        ? null
-        : IconButton(
-            key: const Key('dashboard-back-to-portal-button'),
-            onPressed: widget.onAbrirPortalPublico,
-            tooltip: 'Regresar al portal principal',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.arrow_back, size: 20, color: headerFg),
-          );
-
-    final Widget? backToPortalDesktop = widget.onAbrirPortalPublico == null
-        ? null
-        : OutlinedButton.icon(
-            key: const Key('dashboard-back-to-portal-button'),
-            onPressed: widget.onAbrirPortalPublico,
-            icon: Icon(Icons.arrow_back, size: 16, color: headerFg),
-            label: Text(
-              'Portal UAA',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: headerFg,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: headerFg,
-              backgroundColor: isDark
-                  ? AppColors.darkSurfaceMuted
-                  : Colors.white.withValues(alpha: 0.12),
-              side: BorderSide(
-                color: isDark
-                    ? AppColors.darkBorder
-                    : Colors.white.withValues(alpha: 0.28),
-                width: 1,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 34),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-          );
-
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
@@ -1124,22 +1244,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 Row(
                   children: <Widget>[
                     ?menuButton,
-                    if (backToPortalCompact != null) ...<Widget>[
-                      backToPortalCompact,
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Text(
-                        _tituloSeccion(_seccionActiva),
-                        key: const Key('dashboard-header-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: headerFg,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _buildMigasPan(context, color: headerFg)),
                     IconButton(
                       key: const Key('sidebar-calendar-toggle'),
                       onPressed: _abrirCalendarioModal,
@@ -1168,38 +1273,20 @@ class _DashboardScreenState extends State<DashboardScreen>
           : Row(
               children: <Widget>[
                 ?menuButton,
-                if (backToPortalDesktop != null) ...<Widget>[
-                  backToPortalDesktop,
-                  const SizedBox(width: 12),
-                ],
-                Text(
-                  _tituloSeccion(_seccionActiva),
-                  key: const Key('dashboard-header-title'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: headerFg,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                Expanded(child: _buildMigasPan(context, color: headerFg)),
                 const SizedBox(width: 16),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        campusChip,
-                        ?connectionChip,
-                        notificationsButton,
-                        themeToggleButton,
-                        profileMenu,
-                      ],
-                    ),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    campusChip,
+                    ?connectionChip,
+                    notificationsButton,
+                    themeToggleButton,
+                    profileMenu,
+                  ],
                 ),
               ],
             ),
@@ -3175,6 +3262,53 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  // Permite editar el nombre visible usado en el saludo y el perfil
+  Future<void> _abrirDialogoEditarNombre() async {
+    String nombreEditado = widget.sesion.nombreVisible;
+    final String? nombre = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Editar nombre'),
+        content: TextFormField(
+          key: const Key('perfil-nombre-field'),
+          initialValue: nombreEditado,
+          autofocus: true,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nombre para mostrar'),
+          onChanged: (String valor) => nombreEditado = valor,
+          onFieldSubmitted: (String valor) =>
+              Navigator.of(dialogContext).pop(valor),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('perfil-nombre-guardar'),
+            onPressed: () => Navigator.of(dialogContext).pop(nombreEditado),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || nombre == null) {
+      return;
+    }
+    final String limpio = nombre.trim();
+    if (limpio.isEmpty) {
+      return;
+    }
+    await widget.onCambiarNombre?.call(limpio);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Nombre actualizado.')));
+  }
+
   // Vista 4: Perfil con datos de cuenta, unico toggle de tema y unico cierre de sesion
   Widget _buildPerfilSection(
     BuildContext context, {
@@ -3295,7 +3429,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              widget.sesion.rolEtiqueta,
+                              widget.sesion.nombreVisible,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: textPrimary,
                                 fontWeight: FontWeight.w800,
@@ -3303,7 +3439,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              widget.sesion.correoInstitucional,
+                              '${widget.sesion.rolEtiqueta} · ${widget.sesion.correoInstitucional}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
@@ -3311,6 +3447,16 @@ class _DashboardScreenState extends State<DashboardScreen>
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('perfil-editar-nombre'),
+                        onPressed: _abrirDialogoEditarNombre,
+                        tooltip: 'Editar nombre',
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 20,
+                          color: textSecondary,
                         ),
                       ),
                     ],
@@ -3414,7 +3560,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         final bool isTablet = totalWidth >= 700 && totalWidth < 1024;
         final bool isLargeDesktop = totalWidth >= 1600;
         final double sidebarWidth = _menuLateralColapsado
-            ? 10
+            ? 0
             : (isLargeDesktop ? 248 : 240);
         final double contentAreaWidth = (isMobile || isTablet)
             ? totalWidth
@@ -3448,77 +3594,112 @@ class _DashboardScreenState extends State<DashboardScreen>
           ],
         );
 
-        return Scaffold(
-          key: _scaffoldKey,
-          backgroundColor: theme.scaffoldBackgroundColor,
-          drawer: isMobile || isTablet ? _buildNavegacionDrawer(context) : null,
-          body: SafeArea(
-            child: (isMobile || isTablet)
-                ? mainContent
-                : Row(
-                    children: <Widget>[
-                      MouseRegion(
-                        key: const Key('dashboard-sidebar-hover-region'),
-                        onEnter: (_) => _mostrarMenuLateral(),
-                        onExit: (_) => _ocultarMenuLateral(),
-                        child: _buildDesktopSidebar(context, sidebarWidth),
-                      ),
-                      Expanded(child: mainContent),
-                    ],
-                  ),
-          ),
-          bottomNavigationBar: isMobile
-              ? Container(
-                  decoration: BoxDecoration(
-                    color: surfaceColor,
-                    border: Border(
-                      top: BorderSide(color: borderColor, width: 1),
+        return PopScope<void>(
+          canPop: _historialSecciones.isEmpty,
+          onPopInvokedWithResult: (bool didPop, void result) {
+            if (!didPop) {
+              _volverSeccionAnterior();
+            }
+          },
+          child: Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: theme.scaffoldBackgroundColor,
+            drawer: isMobile || isTablet
+                ? _buildNavegacionDrawer(context)
+                : null,
+            body: SafeArea(
+              child: (isMobile || isTablet)
+                  ? mainContent
+                  : Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: Row(
+                            children: <Widget>[
+                              if (!_menuLateralColapsado)
+                                MouseRegion(
+                                  key: const Key(
+                                    'dashboard-sidebar-hover-region',
+                                  ),
+                                  onEnter: (_) => _mostrarMenuLateral(),
+                                  onExit: (_) => _ocultarMenuLateral(),
+                                  child: _buildDesktopSidebar(
+                                    context,
+                                    sidebarWidth,
+                                  ),
+                                ),
+                              Expanded(child: mainContent),
+                            ],
+                          ),
+                        ),
+                        if (_menuLateralColapsado)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 22,
+                            child: MouseRegion(
+                              key: const Key('dashboard-sidebar-hover-region'),
+                              opaque: false,
+                              onEnter: (_) => _mostrarMenuLateral(),
+                              child: _buildHandleMenuLateral(context),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  child: NavigationBar(
-                    key: const Key('dashboard-bottom-nav'),
-                    selectedIndex: _indiceNavegacionMovil(),
-                    onDestinationSelected: _seleccionarDestinoMovil,
-                    backgroundColor: surfaceColor,
-                    indicatorColor: indicatorColor,
-                    elevation: 0,
-                    labelBehavior:
-                        NavigationDestinationLabelBehavior.alwaysShow,
-                    destinations: const <NavigationDestination>[
-                      NavigationDestination(
-                        icon: Icon(Icons.dashboard_outlined),
-                        selectedIcon: Icon(Icons.dashboard),
-                        label: 'Inicio',
+            ),
+            bottomNavigationBar: isMobile
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      border: Border(
+                        top: BorderSide(color: borderColor, width: 1),
                       ),
-                      NavigationDestination(
-                        icon: Icon(Icons.menu_book_outlined),
-                        selectedIcon: Icon(Icons.menu_book),
-                        label: 'Cursos',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.assignment_outlined),
-                        selectedIcon: Icon(Icons.assignment),
-                        label: 'Tareas',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.payments_outlined),
-                        selectedIcon: Icon(Icons.payments),
-                        label: 'Finanzas',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.person_outline),
-                        selectedIcon: Icon(Icons.person),
-                        label: 'Perfil',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.more_horiz),
-                        selectedIcon: Icon(Icons.more_horiz),
-                        label: 'Mas',
-                      ),
-                    ],
-                  ),
-                )
-              : null,
+                    ),
+                    child: NavigationBar(
+                      key: const Key('dashboard-bottom-nav'),
+                      selectedIndex: _indiceNavegacionMovil(),
+                      onDestinationSelected: _seleccionarDestinoMovil,
+                      backgroundColor: surfaceColor,
+                      indicatorColor: indicatorColor,
+                      elevation: 0,
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      destinations: const <NavigationDestination>[
+                        NavigationDestination(
+                          icon: Icon(Icons.dashboard_outlined),
+                          selectedIcon: Icon(Icons.dashboard),
+                          label: 'Inicio',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.menu_book_outlined),
+                          selectedIcon: Icon(Icons.menu_book),
+                          label: 'Cursos',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.assignment_outlined),
+                          selectedIcon: Icon(Icons.assignment),
+                          label: 'Tareas',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.payments_outlined),
+                          selectedIcon: Icon(Icons.payments),
+                          label: 'Finanzas',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.person_outline),
+                          selectedIcon: Icon(Icons.person),
+                          label: 'Perfil',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.more_horiz),
+                          selectedIcon: Icon(Icons.more_horiz),
+                          label: 'Mas',
+                        ),
+                      ],
+                    ),
+                  )
+                : null,
+          ),
         );
       },
     );

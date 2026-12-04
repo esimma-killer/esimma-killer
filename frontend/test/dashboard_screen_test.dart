@@ -250,6 +250,7 @@ void main() {
     VoidCallback? onToggleTheme,
     VoidCallback? onCerrarSesion,
     VoidCallback? onAbrirPortalPublico,
+    Future<void> Function(String nombre)? onCambiarNombre,
     DashboardSection seccionInicial = DashboardSection.inicio,
     bool menuLateralColapsadoInicial = false,
     TareasRepository? tareasRepository,
@@ -267,6 +268,7 @@ void main() {
         onToggleTheme: onToggleTheme ?? () {},
         onCerrarSesion: onCerrarSesion ?? () {},
         onAbrirPortalPublico: onAbrirPortalPublico,
+        onCambiarNombre: onCambiarNombre,
         seccionInicial: seccionInicial,
         menuLateralColapsadoInicial: menuLateralColapsadoInicial,
         tareasRepository: tareasRepository,
@@ -728,9 +730,9 @@ void main() {
           await tester.pump();
           expect(cambiosTema, 1);
 
-          await tester.tap(
-            find.byKey(const Key('dashboard-back-to-portal-button')),
-          );
+          await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('dashboard-menu-salir-aula')));
           await tester.pump();
           expect(regresoPortal, 1);
           expect(tester.takeException(), isNull);
@@ -1035,7 +1037,10 @@ void main() {
 
         expect(find.text('LumenUAA'), findsNothing);
         expect(find.byKey(const Key('nav-inicio')), findsNothing);
-        expect(find.byKey(const Key('sidebar-collapsed-area')), findsOneWidget);
+        expect(
+          find.byKey(const Key('dashboard-sidebar-handle')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('dashboard-sync-button')), findsNothing);
 
         final TestGesture gesture = await tester.createGesture(
@@ -1204,6 +1209,131 @@ void main() {
         apiClient.dispose();
       },
     );
+
+    testWidgets(
+      'Las migas y el boton de regreso conservan la pantalla anterior',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('dashboard-back-section-button')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('nav-cursos')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Cursos',
+        );
+        expect(
+          find.byKey(const Key('dashboard-back-section-button')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('dashboard-back-section-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Inicio',
+        );
+
+        await tester.tap(find.byKey(const Key('nav-cursos')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('breadcrumb-aula-virtual')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Inicio',
+        );
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets('Edita el nombre del perfil y actualiza el saludo de Inicio', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _MemoriaStore store = _MemoriaStore();
+      final OfflineCacheService cache = OfflineCacheService(store: store);
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: cache,
+        tokenProvider: () async => 'jwt-valido',
+        campusIdProvider: () async => 1,
+      );
+      final HttpAuthRepository authRepo = HttpAuthRepository(
+        apiClient: apiClient,
+        storage: SessionStorage(store: store),
+        offlineCache: cache,
+        habilitarRetardoProgresivo: false,
+      );
+
+      await tester.pumpWidget(
+        EsimmaApp(
+          apiClient: apiClient,
+          authRepository: authRepo,
+          sesionInicial: crearSesionAlumno(),
+          moduloInicial: 'Aula Virtual',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ir a Perfil'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('perfil-editar-nombre')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('perfil-nombre-field')),
+        'Angel Azael',
+      );
+      await tester.tap(find.byKey(const Key('perfil-nombre-guardar')));
+      await tester.pumpAndSettle();
+
+      expect(store.datos['auth_nombre'], 'Angel Azael');
+
+      await tester.tap(find.byKey(const Key('breadcrumb-aula-virtual')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bienvenido, Angel Azael'), findsOneWidget);
+      apiClient.dispose();
+    });
 
     testWidgets('No muestra terminos tecnicos en las pantallas del shell', (
       WidgetTester tester,

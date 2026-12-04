@@ -311,6 +311,12 @@ class HttpAuthRepository implements AuthRepository {
     await offlineCache?.limpiarTodo();
   }
 
+  // Persiste el nombre visible editado desde el perfil
+  @override
+  Future<void> actualizarNombrePerfil(String nombre) {
+    return _storage.actualizarNombre(nombre);
+  }
+
   // Persiste la preferencia de modo oscuro
   @override
   Future<void> guardarTemaOscuro(bool isDarkMode) {

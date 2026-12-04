@@ -274,6 +274,12 @@ class MockAuthRepository implements AuthRepository {
     await offlineCache?.limpiarTodo();
   }
 
+  // Persiste el nombre visible editado desde el perfil
+  @override
+  Future<void> actualizarNombrePerfil(String nombre) {
+    return _storage.actualizarNombre(nombre);
+  }
+
   // Guarda la preferencia de tema oscuro del usuario
   @override
   Future<void> guardarTemaOscuro(bool isDarkMode) {

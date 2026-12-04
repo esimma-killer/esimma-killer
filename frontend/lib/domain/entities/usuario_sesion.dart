@@ -38,6 +38,20 @@ class UsuarioSesion {
     );
   }
 
+  // Devuelve una copia de la sesion con el nombre visible actualizado
+  UsuarioSesion copiarConNombre(String nuevoNombre) {
+    return UsuarioSesion(
+      idUsuario: idUsuario,
+      correoInstitucional: correoInstitucional,
+      rolBackend: rolBackend,
+      idCampus: idCampus,
+      token: token,
+      refreshToken: refreshToken,
+      expiraEn: expiraEn,
+      nombreCompleto: nuevoNombre,
+    );
+  }
+
   // Nombre legible para encabezados; usa el correo solo como respaldo
   String get nombreVisible {
     final String nombre = (nombreCompleto ?? '').trim();

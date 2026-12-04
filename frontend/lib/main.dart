@@ -93,7 +93,8 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         );
     _apiPortalRepository = ApiPortalRepository(_apiClient);
     // Repositorio real de tareas conectado a los endpoints academicos
-    _tareasRepository = widget.tareasRepository ?? TareasApiRepository(_apiClient);
+    _tareasRepository =
+        widget.tareasRepository ?? TareasApiRepository(_apiClient);
 
     // Conecta el interceptor del cliente HTTP con la sesion activa, renovacion JWT y 401
     _apiClient.tokenProvider = () async => _sesion?.token;
@@ -398,8 +399,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
 
     if (partes.first.toLowerCase() == 'aula') {
       final String slug = partes.length > 1 ? partes[1] : 'inicio';
-      final DestinoAula destino =
-          _destinoDesdeSlug(slug) ?? DestinoAula.inicio;
+      final DestinoAula destino = _destinoDesdeSlug(slug) ?? DestinoAula.inicio;
       setState(() {
         _moduloActivo = 'Aula Virtual';
         _seccionInicial = _seccionParaDestino(destino);
@@ -501,6 +501,22 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       _rutaActual = '/portal';
       actualizarRuta('/portal');
     }
+  }
+
+  // Actualiza el nombre visible del perfil y refresca el saludo de Aula Virtual
+  Future<void> _actualizarNombrePerfil(String nombre) async {
+    final UsuarioSesion? actual = _sesion;
+    final String limpio = nombre.trim();
+    if (actual == null || limpio.isEmpty) {
+      return;
+    }
+    await _authRepository.actualizarNombrePerfil(limpio);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _sesion = actual.copiarConNombre(limpio);
+    });
   }
 
   // Cierra la sesion actual y regresa a la pantalla de inicio de sesion conservando el tema
@@ -634,6 +650,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
         abrirPublicarTarea: _abrirPublicarTarea,
         abrirRevisarEntregas: _abrirRevisarEntregas,
         onAbrirPortalPublico: _irAlPortal,
+        onCambiarNombre: _actualizarNombrePerfil,
       );
     }
 
