@@ -10,12 +10,14 @@ class _UsuarioDemo {
   final String password;
   final String rolBackend;
   final int? idCampus;
+  final String nombre;
 
   const _UsuarioDemo({
     required this.correo,
     required this.password,
     required this.rolBackend,
     required this.idCampus,
+    required this.nombre,
   });
 }
 
@@ -36,30 +38,35 @@ class MockAuthRepository implements AuthRepository {
       password: 'AlumnoCentral123!',
       rolBackend: 'estudiante',
       idCampus: 1,
+      nombre: 'Gael Emiliano Nafarrate',
     ),
     'profesor.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'profesor.central@edu.uaa.mx',
       password: 'ProfesorCentral123!',
       rolBackend: 'profesor',
       idCampus: 1,
+      nombre: 'David Montoya',
     ),
     'coordinador@edu.uaa.mx': _UsuarioDemo(
       correo: 'coordinador@edu.uaa.mx',
       password: 'Coordinador123!',
       rolBackend: 'coordinador',
       idCampus: null,
+      nombre: 'Francisco Javier Sanchez',
     ),
     'al123456@edu.uaa.mx': _UsuarioDemo(
       correo: 'al123456@edu.uaa.mx',
       password: 'Alumno123!',
       rolBackend: 'estudiante',
       idCampus: 1,
+      nombre: 'Alumno de Prueba',
     ),
     'docente00001@edu.uaa.mx': _UsuarioDemo(
       correo: 'docente00001@edu.uaa.mx',
       password: 'Docente123!',
       rolBackend: 'profesor',
       idCampus: 1,
+      nombre: 'Docente de Prueba',
     ),
   };
 
@@ -188,6 +195,7 @@ class MockAuthRepository implements AuthRepository {
         usuario.correo,
       ),
       expiraEn: marcaActual.add(duracionDesafioMfa),
+      nombreCompleto: usuario.nombre,
     );
   }
 
@@ -212,6 +220,7 @@ class MockAuthRepository implements AuthRepository {
       token:
           'mock-${desafio.rolBackend}-${desafio.idCampus ?? 0}-${ahora.millisecondsSinceEpoch}',
       expiraEn: ahora.add(duracionSesion),
+      nombreCompleto: desafio.nombreCompleto,
     );
 
     await _storage.guardarSesion(sesion);

@@ -123,6 +123,7 @@ def auth_client(
         rol="estudiante",
         activo=True,
         id_campus=1,
+        nombre="Gael Emiliano Nafarrate",
     )
     coordinador = AuthUser(
         id_usuario="3001",
@@ -194,6 +195,7 @@ def test_login_emite_tokens_y_perfil_me_requiere_token(
     )
     assert perfil.status_code == 200
     assert perfil.json()["rol"] == "estudiante"
+    assert perfil.json()["nombre"] == "Gael Emiliano Nafarrate"
 
     sin_token = client.get("/api/v1/auth/me")
     assert sin_token.status_code == 401

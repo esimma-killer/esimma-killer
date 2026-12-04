@@ -706,23 +706,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          tester
-              .widget<Text>(find.byKey(const Key('summary-materias-value')))
-              .data,
-          '2',
+          find.descendant(
+            of: find.byKey(const Key('inicio-cursos-carrusel')),
+            matching: find.text('2 cursos'),
+          ),
+          findsOneWidget,
         );
         expect(find.byKey(const Key('offline-status-banner')), findsNothing);
 
-        // 2. Corta la red y sincroniza: debe servir desde cache sin congelarse y mostrar banner offline
+        // 2. Corta la red y espera la sincronizacion automatica: sirve desde cache
         servidorDisponible = false;
-        await tester.tap(find.byKey(const Key('dashboard-sync-button')));
+        await tester.pump(const Duration(seconds: 21));
         await tester.pumpAndSettle();
 
         expect(
-          tester
-              .widget<Text>(find.byKey(const Key('summary-materias-value')))
-              .data,
-          '2',
+          find.descendant(
+            of: find.byKey(const Key('inicio-cursos-carrusel')),
+            matching: find.text('2 cursos'),
+          ),
+          findsOneWidget,
         );
         expect(find.byKey(const Key('dashboard-cache-chip')), findsOneWidget);
         expect(find.byKey(const Key('offline-status-banner')), findsOneWidget);

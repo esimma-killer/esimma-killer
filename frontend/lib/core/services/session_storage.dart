@@ -49,6 +49,7 @@ class SessionStorage {
   static const String _keyToken = 'auth_token';
   static const String _keyRefreshToken = 'auth_refresh_token';
   static const String _keyExpira = 'auth_expira';
+  static const String _keyNombre = 'auth_nombre';
   static const String _keyDarkMode = 'pref_dark_mode';
 
   final SecureKeyValueStore _store;
@@ -120,6 +121,12 @@ class SessionStorage {
         key: _keyExpira,
         value: sesion.expiraEn.toIso8601String(),
       );
+      final String? nombre = sesion.nombreCompleto?.trim();
+      if (nombre != null && nombre.isNotEmpty) {
+        await _store.write(key: _keyNombre, value: nombre);
+      } else {
+        await _store.delete(key: _keyNombre);
+      }
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas de widget sin canal registrado
     } on PlatformException {
@@ -138,6 +145,7 @@ class SessionStorage {
       final String? token = await _store.read(key: _keyToken);
       final String? refreshToken = await _store.read(key: _keyRefreshToken);
       final String? expiraRaw = await _store.read(key: _keyExpira);
+      final String? nombre = await _store.read(key: _keyNombre);
 
       if (correo == null ||
           rol == null ||
@@ -165,6 +173,7 @@ class SessionStorage {
         token: token,
         refreshToken: refreshToken,
         expiraEn: expiraEn,
+        nombreCompleto: nombre,
       );
 
       if (sesion.estaExpirada(_reloj())) {
@@ -191,6 +200,7 @@ class SessionStorage {
       await _store.delete(key: _keyToken);
       await _store.delete(key: _keyRefreshToken);
       await _store.delete(key: _keyExpira);
+      await _store.delete(key: _keyNombre);
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas sin canal registrado
     } on PlatformException {

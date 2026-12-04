@@ -118,4 +118,5 @@ async def me(user: Annotated[AuthUser, Depends(get_current_user)]) -> AuthUserRe
         rol=user.rol,
         activo=user.activo,
         id_campus=user.id_campus,
+        nombre=user.nombre,
     )

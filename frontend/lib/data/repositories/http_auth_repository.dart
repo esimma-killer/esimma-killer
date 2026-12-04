@@ -176,6 +176,7 @@ class HttpAuthRepository implements AuthRepository {
       final int? idCampus = campusRaw is int
           ? campusRaw
           : int.tryParse(campusRaw?.toString() ?? '');
+      final String? nombreCompleto = (meRaw['nombre'] as String?)?.trim();
 
       _limpiarProteccionFuerzaBruta(correoNormalizado);
       final DateTime marcaActual = _reloj();
@@ -192,6 +193,7 @@ class HttpAuthRepository implements AuthRepository {
         expiraEn: marcaActual.add(duracionDesafioMfa),
         accessToken: accessToken,
         refreshToken: refreshToken,
+        nombreCompleto: nombreCompleto,
       );
     } on ApiException catch (excepcion) {
       if (excepcion.type == ApiErrorType.noAutorizado) {
@@ -235,6 +237,7 @@ class HttpAuthRepository implements AuthRepository {
       token: accessToken,
       refreshToken: desafio.refreshToken,
       expiraEn: ahora.add(duracionSesion),
+      nombreCompleto: desafio.nombreCompleto,
     );
 
     await _storage.guardarSesion(sesion);

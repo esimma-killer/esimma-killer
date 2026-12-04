@@ -35,6 +35,7 @@ class DesafioMfa {
   final DateTime expiraEn;
   final String? accessToken;
   final String? refreshToken;
+  final String? nombreCompleto;
 
   const DesafioMfa({
     this.idUsuario,
@@ -45,6 +46,7 @@ class DesafioMfa {
     required this.expiraEn,
     this.accessToken,
     this.refreshToken,
+    this.nombreCompleto,
   });
 
   // Indica si la solicitud de verificacion ya supero su vigencia

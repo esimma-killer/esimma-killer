@@ -340,3 +340,4 @@ class AuthUserResponse(BaseModel):
     rol: str
     activo: bool
     id_campus: int | None = None
+    nombre: str = ""

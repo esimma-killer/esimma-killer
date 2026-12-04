@@ -124,7 +124,7 @@ def test_routers_health_e_informacion_institucional() -> None:
     info = obtener_informacion_institucional()
     assert "UAA" in info.institucion
     assert len(info.campus_activos) == 2
-    assert len(info.avisos) >= 2
+    assert len(info.avisos) >= 8
 
     meta_sur = obtener_metadatos_campus(2)
     assert meta_sur["id_campus"] == 2

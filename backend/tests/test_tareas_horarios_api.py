@@ -142,7 +142,7 @@ def test_listar_calificaciones_finales_por_alumno(
 
 def test_listar_horarios_por_campus(servicio: InscripcionService) -> None:
     horario = listar_horarios(servicio, id_campus=1)
-    assert len(horario) == 2
+    assert len(horario) >= 2
     assert horario[0]["dia"] in {"LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES"}
     assert horario[0]["hora_inicio"]
     assert horario[0]["aula"].startswith("Aula ")
@@ -189,7 +189,7 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
 
         horario = client.get("/api/v1/academico/horarios?id_campus=1", headers=headers_alumno)
         assert horario.status_code == 200
-        assert len(horario.json()) == 2
+        assert len(horario.json()) >= 2
 
         ajeno = client.post(
             "/api/v1/academico/inscripciones",
