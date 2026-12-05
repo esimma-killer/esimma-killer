@@ -12,7 +12,8 @@ class AppConstants {
       'Universidad Autonoma de Aguascalientes';
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:8000/api/v1',
+    defaultValue:
+        'https://childrens-custom-hostels-slight.trycloudflare.com/api/v1',
   );
   static const String appVersion = '1.0.0';
 
