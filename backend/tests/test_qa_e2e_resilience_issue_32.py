@@ -9,73 +9,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import pytest
-import src.security.rbac as rbac
 from fastapi.testclient import TestClient
 from src.api.dependencies import (
     get_inscripcion_service,
     get_pago_service,
     reset_services_for_testing,
 )
-from src.api.routers import auth as auth_router
 from src.core.database_mongo import MongoAsyncClientAdapter, get_mongo_db
 from src.domain.enums import CampusUAA, EstatusAcademico
 from src.domain.exceptions import InscripcionInvalidaError, PagoRechazadoError
 from src.domain.mongo_schemas import MongoCollectionValidator
 from src.domain.personas import Alumno
 from src.main import create_app
-from src.security.auth import hash_password
-from src.security.models import AuthUser
 from src.services.matplotlib_report_service import MatplotlibReportService
 from src.services.mongo_aggregation_service import MongoAggregationService
 from src.services.synthetic_data_generator import SyntheticDataGenerator
-
-
-@pytest.fixture(autouse=True)
-def _autenticacion_sin_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Permite ejecutar la suite sin PostgreSQL usando los usuarios sinteticos historicos."""
-    usuarios = {
-        "alumno.central@edu.uaa.mx": AuthUser(
-            id_usuario="1001",
-            correo_institucional="alumno.central@edu.uaa.mx",
-            password_hash=hash_password("AlumnoCentral123!"),
-            rol="estudiante",
-            id_campus=1,
-        ),
-        "profesor.central@edu.uaa.mx": AuthUser(
-            id_usuario="2001",
-            correo_institucional="profesor.central@edu.uaa.mx",
-            password_hash=hash_password("ProfesorCentral123!"),
-            rol="profesor",
-            id_campus=1,
-        ),
-        "coordinador@edu.uaa.mx": AuthUser(
-            id_usuario="3001",
-            correo_institucional="coordinador@edu.uaa.mx",
-            password_hash=hash_password("Coordinador123!"),
-            rol="coordinador",
-            id_campus=None,
-        ),
-    }
-    monkeypatch.setattr(
-        auth_router,
-        "find_auth_user",
-        lambda correo: usuarios.get(correo.strip().lower()),
-    )
-    monkeypatch.setattr(
-        rbac,
-        "find_auth_user_by_id",
-        lambda user_id: usuarios.get(
-            next(
-                (
-                    correo
-                    for correo, usuario in usuarios.items()
-                    if usuario.id_usuario == str(user_id)
-                ),
-                "",
-            )
-        ),
-    )
 
 
 def _login_bearer(client: TestClient, correo: str, password: str) -> dict[str, str]:

@@ -3,7 +3,6 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-import src.security.rbac as rbac
 from fastapi.testclient import TestClient
 from src.api.routers.academico import (
     calificar_entrega,
@@ -150,30 +149,7 @@ def test_listar_horarios_por_campus(servicio: InscripcionService) -> None:
     assert all(bloque["id_campus"] == 1 for bloque in horario)
 
 
-def test_endpoints_reales_respetan_rbac_y_contrato(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    usuarios = {
-        "1001": AuthUser(
-            id_usuario="1001",
-            correo_institucional="alumno.central@edu.uaa.mx",
-            password_hash="hash",
-            rol="estudiante",
-            id_campus=1,
-        ),
-        "2001": AuthUser(
-            id_usuario="2001",
-            correo_institucional="profesor.central@edu.uaa.mx",
-            password_hash="hash",
-            rol="profesor",
-            id_campus=1,
-        ),
-    }
-    monkeypatch.setattr(
-        rbac,
-        "find_auth_user_by_id",
-        lambda user_id: usuarios.get(str(user_id)),
-    )
+def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
     settings = get_settings()
     token_alumno = create_access_token(settings, "1001", "estudiante", 1)
     token_docente = create_access_token(settings, "2001", "profesor", 1)
