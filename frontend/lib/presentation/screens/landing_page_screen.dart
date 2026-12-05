@@ -180,26 +180,21 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
     if (auth == null) {
       return _perfilesDisponibles.first;
     }
-    if (auth.rolBackend == 'coordinador') {
-      final SesionUsuarioUaa baseDocente = _perfilesDisponibles.firstWhere(
-        (SesionUsuarioUaa perfil) => perfil.esProfesor,
-        orElse: () => _perfilesDisponibles.first,
-      );
-      return SesionUsuarioUaa(
-        nombre: 'Administrativo UAA',
-        identificador: auth.correoInstitucional,
-        esProfesor: true,
-        idCampusOrigen: auth.idCampus ?? 1,
-        resumenDiario: baseDocente.resumenDiario,
-      );
-    }
-    final bool buscaDocente = auth.rolBackend == 'profesor';
-    for (final SesionUsuarioUaa perfil in _perfilesDisponibles) {
-      if (perfil.esProfesor == buscaDocente) {
-        return perfil;
-      }
-    }
-    return _perfilesDisponibles.first;
+
+    final bool buscaDocente = auth.rolBackend != 'estudiante';
+    final SesionUsuarioUaa baseDocente = _perfilesDisponibles.firstWhere(
+      (SesionUsuarioUaa perfil) => perfil.esProfesor == buscaDocente,
+      orElse: () => _perfilesDisponibles.first,
+    );
+
+    // La Landing usa el nombre real de la sesion; nunca el perfil sintetico de otro usuario.
+    return SesionUsuarioUaa(
+      nombre: auth.nombreVisible,
+      identificador: auth.correoInstitucional,
+      esProfesor: buscaDocente,
+      idCampusOrigen: auth.idCampus ?? baseDocente.idCampusOrigen,
+      resumenDiario: baseDocente.resumenDiario,
+    );
   }
 
   @override

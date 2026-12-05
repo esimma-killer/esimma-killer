@@ -28,6 +28,7 @@ bool esCorreoInstitucionalAprobado(String valor) {
 // Desafio temporal de verificacion en dos pasos simulado con Microsoft Authenticator
 class DesafioMfa {
   final String? idUsuario;
+  final String? nombreCompleto;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
@@ -38,6 +39,7 @@ class DesafioMfa {
 
   const DesafioMfa({
     this.idUsuario,
+    this.nombreCompleto,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,

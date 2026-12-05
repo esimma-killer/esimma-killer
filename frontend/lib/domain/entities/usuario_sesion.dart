@@ -1,6 +1,7 @@
 // Entidad de dominio que representa una sesion autenticada en LumenUAA
 class UsuarioSesion {
   final String? idUsuario;
+  final String? nombreCompleto;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
@@ -10,6 +11,7 @@ class UsuarioSesion {
 
   const UsuarioSesion({
     this.idUsuario,
+    this.nombreCompleto,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
@@ -17,6 +19,36 @@ class UsuarioSesion {
     this.refreshToken,
     required this.expiraEn,
   });
+
+  // Nombre visible del usuario, con respaldo legible a partir del correo
+  String get nombreVisible {
+    final String nombre = nombreCompleto?.trim() ?? '';
+    if (nombre.isNotEmpty) {
+      return nombre;
+    }
+    final String local = correoInstitucional.split('@').first.trim();
+    if (local.isEmpty) {
+      return rolEtiqueta;
+    }
+    final RegExpMatch? alumno = RegExp(r'^al(\d+)$').firstMatch(local);
+    if (alumno != null) {
+      return 'Alumno ${alumno.group(1)}';
+    }
+    final List<String> partes = local
+        .split(RegExp(r'[._-]+'))
+        .where((String parte) => parte.trim().isNotEmpty)
+        .toList(growable: false);
+    if (partes.isEmpty) {
+      return rolEtiqueta;
+    }
+    return partes
+        .map(
+          (String parte) => parte.isEmpty
+              ? parte
+              : '${parte.substring(0, 1).toUpperCase()}${parte.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
 
   // Devuelve una copia de la sesion actualizando tokens tras una renovacion JWT
   UsuarioSesion copiarConTokens({
@@ -26,6 +58,7 @@ class UsuarioSesion {
   }) {
     return UsuarioSesion(
       idUsuario: idUsuario,
+      nombreCompleto: nombreCompleto,
       correoInstitucional: correoInstitucional,
       rolBackend: rolBackend,
       idCampus: idCampus,

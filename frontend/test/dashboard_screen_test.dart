@@ -53,6 +53,7 @@ void main() {
   }) {
     return UsuarioSesion(
       idUsuario: 'ID345678',
+      nombreCompleto: rol == 'estudiante' ? 'Alumno' : 'Docente',
       correoInstitucional: correo,
       rolBackend: rol,
       idCampus: idCampus,
@@ -583,69 +584,26 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'Inicio en $ancho px');
 
-          if (ancho < 700) {
-            expect(find.byKey(const Key('dashboard-bottom-nav')), findsOneWidget);
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-bottom-nav')),
-                matching: find.text('Cursos'),
-              ),
-            );
-          } else if (ancho < 1024) {
-            expect(
-              find.byKey(const Key('dashboard-navigation-rail')),
-              findsOneWidget,
-            );
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-navigation-rail')),
-                matching: find.text('Cursos'),
-              ),
-            );
-          } else {
-            await tester.tap(find.byKey(const Key('nav-cursos')));
+          Future<void> navegarA(String clave) async {
+            if (ancho < 1024) {
+              await tester.tap(
+                find.byKey(const Key('dashboard-menu-button')),
+              );
+              await tester.pumpAndSettle();
+              await tester.tap(find.byKey(Key('nav-$clave')));
+            } else {
+              await tester.tap(find.byKey(Key('nav-$clave')));
+            }
+            await tester.pumpAndSettle();
           }
-          await tester.pumpAndSettle();
+
+          await navegarA('cursos');
           expect(tester.takeException(), isNull, reason: 'Cursos en $ancho px');
 
-          if (ancho < 700) {
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-bottom-nav')),
-                matching: find.text('Tareas'),
-              ),
-            );
-          } else if (ancho < 1024) {
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-navigation-rail')),
-                matching: find.text('Tareas'),
-              ),
-            );
-          } else {
-            await tester.tap(find.byKey(const Key('nav-tareas')));
-          }
-          await tester.pumpAndSettle();
+          await navegarA('tareas');
           expect(tester.takeException(), isNull, reason: 'Tareas en $ancho px');
 
-          if (ancho < 700) {
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-bottom-nav')),
-                matching: find.text('Perfil'),
-              ),
-            );
-          } else if (ancho < 1024) {
-            await tester.tap(
-              find.descendant(
-                of: find.byKey(const Key('dashboard-navigation-rail')),
-                matching: find.text('Perfil'),
-              ),
-            );
-          } else {
-            await tester.tap(find.byKey(const Key('nav-perfil')));
-          }
-          await tester.pumpAndSettle();
+          await navegarA('perfil');
           expect(tester.takeException(), isNull, reason: 'Perfil en $ancho px');
 
           // Verifica tambien CourseDetailScreen en el mismo ancho

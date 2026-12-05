@@ -76,6 +76,7 @@ void main() {
         return http.Response(
           jsonEncode(<String, Object?>{
             'id_usuario': 'ID345678',
+            'nombre': 'Alumno',
             'correo_institucional': 'alumno.central@edu.uaa.mx',
             'rol': 'estudiante',
             'id_campus': 1,
@@ -282,13 +283,21 @@ void main() {
           );
 
           // 4. Navegar a Cursos y abrir detalle verificando privacidad LFPDPPP
-          final Finder navCursos = find.byKey(const Key('nav-cursos'));
-          if (navCursos.evaluate().isNotEmpty) {
-            await tester.tap(navCursos);
-          } else {
-            await tester.tap(find.text('Cursos').last);
+          Future<void> navegarDashboard(String clave) async {
+            if (find.byKey(Key('nav-$clave')).evaluate().isEmpty) {
+              final Finder menu = find.byKey(
+                const Key('dashboard-menu-button'),
+              );
+              if (menu.evaluate().isNotEmpty) {
+                await tester.tap(menu);
+                await tester.pumpAndSettle();
+              }
+            }
+            await tester.tap(find.byKey(Key('nav-$clave')));
+            await tester.pumpAndSettle();
           }
-          await tester.pumpAndSettle();
+
+          await navegarDashboard('cursos');
 
           await tester.ensureVisible(
             find.byKey(const Key('course-card-ISC-601')).first,
@@ -311,13 +320,7 @@ void main() {
           await tester.pumpAndSettle();
 
           // 5. Navegar a Tareas (#29) y verificar bandeja sin overflow
-          final Finder navTareas = find.byKey(const Key('nav-tareas'));
-          if (navTareas.evaluate().isNotEmpty) {
-            await tester.tap(navTareas);
-          } else {
-            await tester.tap(find.text('Tareas').last);
-          }
-          await tester.pumpAndSettle();
+          await navegarDashboard('tareas');
 
           expect(
             find.byKey(const Key('dashboard-tareas-section')),
@@ -331,13 +334,7 @@ void main() {
           );
 
           // 6. Navegar a Perfil, cerrar sesion y confirmar limpieza total
-          final Finder navPerfil = find.byKey(const Key('nav-perfil'));
-          if (navPerfil.evaluate().isNotEmpty) {
-            await tester.tap(navPerfil);
-          } else {
-            await tester.tap(find.text('Perfil').last);
-          }
-          await tester.pumpAndSettle();
+          await navegarDashboard('perfil');
 
           await tester.ensureVisible(
             find.byKey(const Key('profile-logout-button')),
@@ -378,6 +375,7 @@ void main() {
         final SessionStorage storage = SessionStorage(store: store);
         final UsuarioSesion sesion = UsuarioSesion(
           idUsuario: 'ID345678',
+          nombreCompleto: 'Alumno',
           correoInstitucional: 'alumno.central@edu.uaa.mx',
           rolBackend: 'estudiante',
           idCampus: 1,

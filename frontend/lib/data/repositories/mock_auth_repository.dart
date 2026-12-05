@@ -6,12 +6,14 @@ import 'auth_repository.dart';
 
 // Registro interno inmutable para las credenciales de demostracion
 class _UsuarioDemo {
+  final String? nombreCompleto;
   final String correo;
   final String password;
   final String rolBackend;
   final int? idCampus;
 
   const _UsuarioDemo({
+    this.nombreCompleto,
     required this.correo,
     required this.password,
     required this.rolBackend,
@@ -33,30 +35,35 @@ class MockAuthRepository implements AuthRepository {
   static const Map<String, _UsuarioDemo> _usuariosDemo = <String, _UsuarioDemo>{
     'alumno.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'alumno.central@edu.uaa.mx',
+      nombreCompleto: 'Alumno',
       password: 'AlumnoCentral123!',
       rolBackend: 'estudiante',
       idCampus: 1,
     ),
     'profesor.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'profesor.central@edu.uaa.mx',
+      nombreCompleto: 'Docente',
       password: 'ProfesorCentral123!',
       rolBackend: 'profesor',
       idCampus: 1,
     ),
     'coordinador@edu.uaa.mx': _UsuarioDemo(
       correo: 'coordinador@edu.uaa.mx',
+      nombreCompleto: 'Administrativo',
       password: 'Coordinador123!',
       rolBackend: 'coordinador',
       idCampus: null,
     ),
     'al123456@edu.uaa.mx': _UsuarioDemo(
       correo: 'al123456@edu.uaa.mx',
+      nombreCompleto: 'Alumno',
       password: 'Alumno123!',
       rolBackend: 'estudiante',
       idCampus: 1,
     ),
     'docente00001@edu.uaa.mx': _UsuarioDemo(
       correo: 'docente00001@edu.uaa.mx',
+      nombreCompleto: 'Docente',
       password: 'Docente123!',
       rolBackend: 'profesor',
       idCampus: 1,
@@ -180,6 +187,7 @@ class MockAuthRepository implements AuthRepository {
     _limpiarProteccionFuerzaBruta(correoNormalizado);
     final DateTime marcaActual = _reloj();
     return DesafioMfa(
+      nombreCompleto: usuario.nombreCompleto,
       correoInstitucional: usuario.correo,
       rolBackend: usuario.rolBackend,
       idCampus: usuario.idCampus,
@@ -206,6 +214,8 @@ class MockAuthRepository implements AuthRepository {
     }
 
     final UsuarioSesion sesion = UsuarioSesion(
+      idUsuario: desafio.idUsuario,
+      nombreCompleto: desafio.nombreCompleto,
       correoInstitucional: desafio.correoInstitucional,
       rolBackend: desafio.rolBackend,
       idCampus: desafio.idCampus,
