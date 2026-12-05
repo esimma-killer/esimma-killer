@@ -76,11 +76,11 @@ void main() {
         return http.Response(
           jsonEncode(<String, Object?>{
             'id_usuario': 'ID345678',
-            'nombre': 'Alumno',
             'correo_institucional': 'alumno.central@edu.uaa.mx',
             'rol': 'estudiante',
             'id_campus': 1,
             'activo': true,
+            'nombre': 'Gael Emiliano Nafarrate',
           }),
           200,
         );
@@ -190,11 +190,19 @@ void main() {
             <(String, Size, TargetPlatform)>[
               ('Web Chrome', const Size(1440, 900), TargetPlatform.linux),
               ('Movil Android', const Size(390, 844), TargetPlatform.android),
-              ('Desktop Windows', const Size(1920, 1080), TargetPlatform.windows),
+              (
+                'Desktop Windows',
+                const Size(1920, 1080),
+                TargetPlatform.windows,
+              ),
               ('Desktop Linux', const Size(1920, 1080), TargetPlatform.linux),
             ];
 
-        for (final (String nombrePlataforma, Size tamano, TargetPlatform plataforma)
+        for (final (
+              String nombrePlataforma,
+              Size tamano,
+              TargetPlatform plataforma,
+            )
             in perfiles) {
           debugDefaultTargetPlatformOverride = plataforma;
           tester.view.physicalSize = tamano;
@@ -274,7 +282,10 @@ void main() {
           }
 
           expect(find.byType(DashboardScreen), findsOneWidget);
-          expect(find.text('Bienvenido, Alumno'), findsOneWidget);
+          expect(
+            find.text('Bienvenido, Gael Emiliano Nafarrate'),
+            findsOneWidget,
+          );
           expect(find.text('Bases de Datos Distribuidas'), findsWidgets);
           expect(
             tester.takeException(),
@@ -282,23 +293,7 @@ void main() {
             reason: 'Inicio sin overflow en $nombrePlataforma',
           );
 
-          // 4. Navegar a Cursos y abrir detalle verificando privacidad LFPDPPP
-          Future<void> navegarDashboard(String clave) async {
-            if (find.byKey(Key('nav-$clave')).evaluate().isEmpty) {
-              final Finder menu = find.byKey(
-                const Key('dashboard-menu-button'),
-              );
-              if (menu.evaluate().isNotEmpty) {
-                await tester.tap(menu);
-                await tester.pumpAndSettle();
-              }
-            }
-            await tester.tap(find.byKey(Key('nav-$clave')));
-            await tester.pumpAndSettle();
-          }
-
-          await navegarDashboard('cursos');
-
+          // 4. Abrir el detalle de un curso desde Inicio verificando privacidad LFPDPPP
           await tester.ensureVisible(
             find.byKey(const Key('course-card-ISC-601')).first,
           );
@@ -320,7 +315,12 @@ void main() {
           await tester.pumpAndSettle();
 
           // 5. Navegar a Tareas (#29) y verificar bandeja sin overflow
-          await navegarDashboard('tareas');
+          // 5. Abrir Tareas desde el acceso rapido de Inicio
+          await tester.ensureVisible(
+            find.byKey(const Key('inicio-acceso-tareas')),
+          );
+          await tester.tap(find.byKey(const Key('inicio-acceso-tareas')));
+          await tester.pumpAndSettle();
 
           expect(
             find.byKey(const Key('dashboard-tareas-section')),
@@ -333,8 +333,11 @@ void main() {
             reason: 'Tareas sin overflow en $nombrePlataforma',
           );
 
-          // 6. Navegar a Perfil, cerrar sesion y confirmar limpieza total
-          await navegarDashboard('perfil');
+          // 6. Abrir Perfil desde el menu de cuenta, cerrar sesion y confirmar
+          await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Ir a Perfil'));
+          await tester.pumpAndSettle();
 
           await tester.ensureVisible(
             find.byKey(const Key('profile-logout-button')),
@@ -375,7 +378,6 @@ void main() {
         final SessionStorage storage = SessionStorage(store: store);
         final UsuarioSesion sesion = UsuarioSesion(
           idUsuario: 'ID345678',
-          nombreCompleto: 'Alumno',
           correoInstitucional: 'alumno.central@edu.uaa.mx',
           rolBackend: 'estudiante',
           idCampus: 1,
@@ -411,9 +413,9 @@ void main() {
         expect(find.text('Bases de Datos Distribuidas'), findsWidgets);
         expect(find.byKey(const Key('offline-status-banner')), findsNothing);
 
-        // 2. Simular caida total del nodo de campus y pulsar sincronizar
+        // 2. Simular caida total del nodo de campus y esperar la sincronizacion automatica
         simularCaidaNodo = true;
-        await tester.tap(find.byKey(const Key('dashboard-sync-button')));
+        await tester.pump(const Duration(seconds: 21));
         await tester.pumpAndSettle();
 
         // La app no se congela: muestra banner offline y conserva cursos desde cache
@@ -423,7 +425,7 @@ void main() {
 
         // 3. Restablecer nodo de campus y verificar recuperacion limpia
         simularCaidaNodo = false;
-        await tester.tap(find.byKey(const Key('dashboard-sync-button')));
+        await tester.pump(const Duration(seconds: 21));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('offline-status-banner')), findsNothing);

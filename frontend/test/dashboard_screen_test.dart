@@ -14,6 +14,7 @@ import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/screens/course_detail_screen.dart';
 import 'package:esimma_frontend/presentation/screens/dashboard_screen.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -50,16 +51,17 @@ void main() {
     String correo = 'al345678@edu.uaa.mx',
     String rol = 'estudiante',
     int? idCampus = 1,
+    String nombre = 'Gael Emiliano Nafarrate',
   }) {
     return UsuarioSesion(
       idUsuario: 'ID345678',
-      nombreCompleto: rol == 'estudiante' ? 'Alumno' : 'Docente',
       correoInstitucional: correo,
       rolBackend: rol,
       idCampus: idCampus,
       token: 'jwt-access-valido',
       refreshToken: 'jwt-refresh-valido',
       expiraEn: DateTime.now().add(const Duration(hours: 48)),
+      nombreCompleto: nombre,
     );
   }
 
@@ -151,16 +153,14 @@ void main() {
           'evento': 'Inicio de Semestre 2026-2',
           'fecha': '2026-08-10',
         },
-        <String, Object?>{
-          'evento': 'Fin de Cursos',
-          'fecha': '2026-12-11',
-        },
+        <String, Object?>{'evento': 'Fin de Cursos', 'fecha': '2026-12-11'},
       ],
       'avisos': <Map<String, Object?>>[
         <String, Object?>{
           'id_aviso': 'AVI-1',
           'titulo': 'Periodo de Inscripciones 2026-2',
-          'resumen': 'El portal unificado se encuentra abierto para Campus Central.',
+          'resumen':
+              'El portal unificado se encuentra abierto para Campus Central.',
           'id_campus': 1,
           'fecha_publicacion': '2026-11-14',
         },
@@ -192,7 +192,10 @@ void main() {
         throw http.ClientException('Sin red');
       }
       if (request.url.path.endsWith('/health')) {
-        return http.Response(jsonEncode(<String, Object?>{'status': 'ok'}), 200);
+        return http.Response(
+          jsonEncode(<String, Object?>{'status': 'ok'}),
+          200,
+        );
       }
       if (request.url.path.endsWith('/academico/materias')) {
         if (forzarErrorMaterias != null) {
@@ -247,7 +250,9 @@ void main() {
     VoidCallback? onToggleTheme,
     VoidCallback? onCerrarSesion,
     VoidCallback? onAbrirPortalPublico,
+    Future<void> Function(String nombre)? onCambiarNombre,
     DashboardSection seccionInicial = DashboardSection.inicio,
+    bool menuLateralColapsadoInicial = false,
     TareasRepository? tareasRepository,
   }) {
     return MaterialApp(
@@ -263,7 +268,9 @@ void main() {
         onToggleTheme: onToggleTheme ?? () {},
         onCerrarSesion: onCerrarSesion ?? () {},
         onAbrirPortalPublico: onAbrirPortalPublico,
+        onCambiarNombre: onCambiarNombre,
         seccionInicial: seccionInicial,
+        menuLateralColapsadoInicial: menuLateralColapsadoInicial,
         tareasRepository: tareasRepository,
       ),
     );
@@ -301,12 +308,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verifica datos reales en Inicio sin metricas falsas
-        expect(find.text('Bienvenido, Alumno'), findsOneWidget);
         expect(
-          tester
-              .widget<Text>(find.byKey(const Key('summary-materias-value')))
-              .data,
-          '3',
+          find.text('Bienvenido, Gael Emiliano Nafarrate'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getTopLeft(find.text('MIS CURSOS')).dy,
+          lessThan(tester.getTopLeft(find.text('AVISOS Y COMUNICADOS')).dy),
         );
         expect(
           tester
@@ -314,7 +322,7 @@ void main() {
                 find.byKey(const Key('summary-inscripciones-value')),
               )
               .data,
-          '2',
+          '1',
         );
         expect(find.text('Periodo de Inscripciones 2026-2'), findsOneWidget);
         expect(
@@ -407,47 +415,54 @@ void main() {
         expect(find.text('Matricula: ID345678'), findsOneWidget);
         expect(find.text('Angel Azael Fajardo'), findsOneWidget);
         expect(find.text('Matricula: ID654321'), findsOneWidget);
-        expect(find.byKey(const Key('participant-current-badge')), findsOneWidget);
+        expect(
+          find.byKey(const Key('participant-current-badge')),
+          findsOneWidget,
+        );
         expect(find.text('Tu'), findsOneWidget);
         expect(find.textContaining('NEFG040101HDFRNN09'), findsNothing);
-        expect(find.textContaining('privado.sensible@edu.uaa.mx'), findsNothing);
+        expect(
+          find.textContaining('privado.sensible@edu.uaa.mx'),
+          findsNothing,
+        );
 
         apiClient.dispose();
       },
     );
 
-    testWidgets('Muestra estado vacio en Cursos cuando la API devuelve lista vacia', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(1024, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'Muestra estado vacio en Cursos cuando la API devuelve lista vacia',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1024, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final ApiClient apiClient = ApiClient(
-        httpClient: crearMockApi(
-          materias: <Map<String, Object?>>[],
-          inscripciones: <Map<String, Object?>>[],
-        ),
-        cacheService: OfflineCacheService(store: _MemoriaStore()),
-        tokenProvider: () async => 'jwt-valido',
-        campusIdProvider: () async => 1,
-      );
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(
+            materias: <Map<String, Object?>>[],
+            inscripciones: <Map<String, Object?>>[],
+          ),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
+        );
 
-      await tester.pumpWidget(
-        envolverDashboard(
-          apiClient: apiClient,
-          seccionInicial: DashboardSection.cursos,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            seccionInicial: DashboardSection.cursos,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('courses-empty-state')), findsOneWidget);
-      expect(find.text('Sin materias disponibles'), findsOneWidget);
-      expect(find.byKey(const Key('courses-retry-button')), findsOneWidget);
+        expect(find.byKey(const Key('courses-empty-state')), findsOneWidget);
+        expect(find.text('Sin materias disponibles'), findsOneWidget);
+        expect(find.byKey(const Key('courses-retry-button')), findsOneWidget);
 
-      apiClient.dispose();
-    });
+        apiClient.dispose();
+      },
+    );
 
     testWidgets(
       'Errores HTTP 403, 404 y 500 disparan el aviso global sin congelar la app',
@@ -484,10 +499,7 @@ void main() {
             find.byKey(const Key('global-http-error-snackbar')),
             findsOneWidget,
           );
-          expect(
-            find.text('Error simulado HTTP $statusCode'),
-            findsWidgets,
-          );
+          expect(find.text('Error simulado HTTP $statusCode'), findsWidgets);
           expect(tester.takeException(), isNull);
           apiClient.dispose();
         }
@@ -523,7 +535,7 @@ void main() {
         expect(find.byKey(const Key('courses-cache-chip')), findsNothing);
 
         online = false;
-        await tester.tap(find.byKey(const Key('dashboard-sync-button')));
+        await tester.pump(const Duration(seconds: 21));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('courses-cache-chip')), findsOneWidget);
@@ -576,9 +588,7 @@ void main() {
             envolverDashboard(
               apiClient: apiClient,
               onAbrirPortalPublico: () {},
-              tareasRepository: MockTareasRepository(
-                latencia: Duration.zero,
-              ),
+              tareasRepository: MockTareasRepository(latencia: Duration.zero),
             ),
           );
           await tester.pumpAndSettle();
@@ -590,7 +600,7 @@ void main() {
                 find.byKey(const Key('dashboard-menu-button')),
               );
               await tester.pumpAndSettle();
-              await tester.tap(find.byKey(Key('nav-$clave')));
+              await tester.tap(find.byKey(Key('drawer-nav-$clave')));
             } else {
               await tester.tap(find.byKey(Key('nav-$clave')));
             }
@@ -610,9 +620,10 @@ void main() {
           final MateriaApiModel materia = MateriaApiModel.fromJson(
             materiasJsonDemo().first,
           );
-          final List<InscripcionApiModel> participantes = inscripcionesJsonDemo()
-              .map(InscripcionApiModel.fromJson)
-              .toList();
+          final List<InscripcionApiModel> participantes =
+              inscripcionesJsonDemo()
+                  .map(InscripcionApiModel.fromJson)
+                  .toList();
 
           await tester.pumpWidget(
             MaterialApp(
@@ -636,57 +647,58 @@ void main() {
       },
     );
 
-    testWidgets('Soporta modo claro y oscuro y alterna tema desde el encabezado', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(1024, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'Soporta modo claro y oscuro y alterna tema desde el encabezado',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1024, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      for (final bool darkMode in <bool>[false, true]) {
-        int cambiosTema = 0;
-        int regresoPortal = 0;
-        final ApiClient apiClient = ApiClient(
-          httpClient: crearMockApi(),
-          cacheService: OfflineCacheService(store: _MemoriaStore()),
-          tokenProvider: () async => 'jwt-valido',
-          campusIdProvider: () async => 1,
-        );
+        for (final bool darkMode in <bool>[false, true]) {
+          int cambiosTema = 0;
+          int regresoPortal = 0;
+          final ApiClient apiClient = ApiClient(
+            httpClient: crearMockApi(),
+            cacheService: OfflineCacheService(store: _MemoriaStore()),
+            tokenProvider: () async => 'jwt-valido',
+            campusIdProvider: () async => 1,
+          );
 
-        await tester.pumpWidget(
-          envolverDashboard(
-            apiClient: apiClient,
-            dashboardKey: ValueKey<String>('tema-$darkMode'),
-            isDarkMode: darkMode,
-            onToggleTheme: () => cambiosTema++,
-            onAbrirPortalPublico: () => regresoPortal++,
-            seccionInicial: DashboardSection.inicio,
-          ),
-        );
-        await tester.pumpAndSettle();
+          await tester.pumpWidget(
+            envolverDashboard(
+              apiClient: apiClient,
+              dashboardKey: ValueKey<String>('tema-$darkMode'),
+              isDarkMode: darkMode,
+              onToggleTheme: () => cambiosTema++,
+              onAbrirPortalPublico: () => regresoPortal++,
+              seccionInicial: DashboardSection.inicio,
+            ),
+          );
+          await tester.pumpAndSettle();
 
-        final Scaffold scaffold = tester.widget<Scaffold>(
-          find.byType(Scaffold).first,
-        );
-        expect(
-          scaffold.backgroundColor,
-          darkMode ? AppColors.darkBackground : AppColors.lightBackground,
-        );
+          final Scaffold scaffold = tester.widget<Scaffold>(
+            find.byType(Scaffold).first,
+          );
+          expect(
+            scaffold.backgroundColor,
+            darkMode ? AppColors.darkBackground : AppColors.lightBackground,
+          );
 
-        await tester.tap(find.byKey(const Key('dashboard-theme-toggle')));
-        await tester.pump();
-        expect(cambiosTema, 1);
+          await tester.tap(find.byKey(const Key('dashboard-theme-toggle')));
+          await tester.pump();
+          expect(cambiosTema, 1);
 
-        await tester.tap(
-          find.byKey(const Key('dashboard-back-to-portal-button')),
-        );
-        await tester.pump();
-        expect(regresoPortal, 1);
-        expect(tester.takeException(), isNull);
-        apiClient.dispose();
-      }
-    });
+          await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('dashboard-menu-salir-aula')));
+          await tester.pump();
+          expect(regresoPortal, 1);
+          expect(tester.takeException(), isNull);
+          apiClient.dispose();
+        }
+      },
+    );
 
     testWidgets(
       'Cierre de sesion desde Perfil pide confirmacion, limpia cache y regresa al Login',
@@ -731,8 +743,10 @@ void main() {
           isNotEmpty,
         );
 
-        // Abre Perfil, pulsa Cerrar sesion y confirma en el dialogo
-        await tester.tap(find.byKey(const Key('nav-perfil')));
+        // Abre Perfil desde el menu de cuenta, pulsa Cerrar sesion y confirma
+        await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ir a Perfil'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.byKey(const Key('profile-logout-button')));
@@ -755,77 +769,69 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Navega a Tareas y muestra la bandeja del alumno',
-      (WidgetTester tester) async {
-        tester.view.physicalSize = const Size(1280, 900);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets('Navega a Tareas y muestra la bandeja del alumno', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-        final ApiClient apiClient = ApiClient(
-          httpClient: crearMockApi(),
-          cacheService: OfflineCacheService(store: _MemoriaStore()),
-        );
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+      );
 
-        await tester.pumpWidget(
-          envolverDashboard(
-            apiClient: apiClient,
-            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nav-tareas')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('dashboard-tareas-section')), findsOneWidget);
+      expect(find.byKey(const Key('tareas-alumno-view')), findsOneWidget);
+      expect(find.text('Mis tareas'), findsOneWidget);
+      apiClient.dispose();
+    });
+
+    testWidgets('Navega a Tareas y muestra la gestion docente', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+      );
+
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          sesion: crearSesionAlumno(
+            correo: 'profesor.central@edu.uaa.mx',
+            rol: 'profesor',
           ),
-        );
-        await tester.pumpAndSettle();
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('nav-tareas')));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-tareas')));
+      await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const Key('dashboard-tareas-section')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('tareas-alumno-view')), findsOneWidget);
-        expect(find.text('Mis tareas'), findsOneWidget);
-        apiClient.dispose();
-      },
-    );
-
-    testWidgets(
-      'Navega a Tareas y muestra la gestion docente',
-      (WidgetTester tester) async {
-        tester.view.physicalSize = const Size(1280, 900);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        final ApiClient apiClient = ApiClient(
-          httpClient: crearMockApi(),
-          cacheService: OfflineCacheService(store: _MemoriaStore()),
-        );
-
-        await tester.pumpWidget(
-          envolverDashboard(
-            apiClient: apiClient,
-            sesion: crearSesionAlumno(
-              correo: 'profesor.central@edu.uaa.mx',
-              rol: 'profesor',
-            ),
-            tareasRepository: MockTareasRepository(latencia: Duration.zero),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('nav-tareas')));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const Key('dashboard-tareas-section')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('tareas-docente-view')), findsOneWidget);
-        expect(find.text('Gestion de tareas'), findsOneWidget);
-        apiClient.dispose();
-      },
-    );
+      expect(find.byKey(const Key('dashboard-tareas-section')), findsOneWidget);
+      expect(find.byKey(const Key('tareas-docente-view')), findsOneWidget);
+      expect(find.text('Gestion de tareas'), findsOneWidget);
+      apiClient.dispose();
+    });
 
     testWidgets(
       'Navega a Inscripciones, Finanzas, Horario y Kardex desde el shell',
@@ -869,8 +875,103 @@ void main() {
       },
     );
 
+    testWidgets('El coordinador accede al panel de analitica institucional', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+      );
+
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          sesion: crearSesionAlumno(
+            correo: 'coordinador@edu.uaa.mx',
+            rol: 'coordinador',
+          ),
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nav-analitica')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('analitica-view')), findsOneWidget);
+      expect(find.text('Analitica institucional'), findsOneWidget);
+      apiClient.dispose();
+    });
+
+    testWidgets('Abre el panel de notificaciones con tareas y avisos', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+      );
+
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('dashboard-notifications-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('notificaciones-panel')), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Notificaciones'), findsOneWidget);
+      expect(find.text('Periodo de Inscripciones 2026-2'), findsWidgets);
+      apiClient.dispose();
+    });
+
+    testWidgets('Muestra las notificaciones en hoja inferior en celular', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: OfflineCacheService(store: _MemoriaStore()),
+        tokenProvider: () async => 'jwt-valido',
+        campusIdProvider: () async => 1,
+      );
+
+      await tester.pumpWidget(
+        envolverDashboard(
+          apiClient: apiClient,
+          tareasRepository: MockTareasRepository(latencia: Duration.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('dashboard-notifications-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byKey(const Key('notificaciones-panel')), findsOneWidget);
+      apiClient.dispose();
+    });
+
     testWidgets(
-      'El coordinador accede al panel de analitica institucional',
+      'Muestra el menu lateral oculto y lo despliega al pasar el mouse',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -880,40 +981,107 @@ void main() {
         final ApiClient apiClient = ApiClient(
           httpClient: crearMockApi(),
           cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
         );
 
         await tester.pumpWidget(
           envolverDashboard(
             apiClient: apiClient,
-            sesion: crearSesionAlumno(
-              correo: 'coordinador@edu.uaa.mx',
-              rol: 'coordinador',
-            ),
+            menuLateralColapsadoInicial: true,
             tareasRepository: MockTareasRepository(latencia: Duration.zero),
           ),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('nav-analitica')));
+        expect(find.text('LumenUAA'), findsNothing);
+        expect(find.byKey(const Key('nav-inicio')), findsNothing);
+        expect(
+          find.byKey(const Key('dashboard-sidebar-handle')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('dashboard-sync-button')), findsNothing);
+
+        final TestGesture gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: const Offset(600, 400));
+        addTearDown(gesture.removePointer);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('analitica-view')), findsOneWidget);
-        expect(find.text('Analitica institucional'), findsOneWidget);
+        await gesture.moveTo(const Offset(5, 400));
+        await tester.pumpAndSettle();
+
+        expect(find.text('LumenUAA'), findsOneWidget);
+        expect(find.byKey(const Key('nav-inicio')), findsOneWidget);
+
+        await gesture.moveTo(const Offset(600, 400));
+        await tester.pumpAndSettle();
+
+        expect(find.text('LumenUAA'), findsNothing);
+        expect(find.byKey(const Key('nav-inicio')), findsNothing);
         apiClient.dispose();
       },
     );
 
     testWidgets(
-      'Abre el panel de notificaciones con tareas y avisos',
+      'Recorre cursos con flechas y abre la lista completa de avisos',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
+        final List<Map<String, Object?>> materias = <Map<String, Object?>>[
+          ...materiasJsonDemo(),
+          <String, Object?>{
+            'clave': 'ISC-604',
+            'nombre': 'Arquitectura de Software',
+            'creditos': 8,
+            'id_campus': 1,
+            'campus_nombre': 'Campus Central',
+            'periodo_semestral': '2026-2',
+            'cupo_maximo': 28,
+            'cupo_actual': 4,
+            'lugares_disponibles': 24,
+            'tiene_cupo_disponible': true,
+            'prerrequisitos': <String>[],
+          },
+          <String, Object?>{
+            'clave': 'ISC-605',
+            'nombre': 'Inteligencia Artificial',
+            'creditos': 8,
+            'id_campus': 1,
+            'campus_nombre': 'Campus Central',
+            'periodo_semestral': '2026-2',
+            'cupo_maximo': 24,
+            'cupo_actual': 20,
+            'lugares_disponibles': 4,
+            'tiene_cupo_disponible': true,
+            'prerrequisitos': <String>[],
+          },
+        ];
+        final Map<String, Object?> informacion = informacionJsonDemo();
+        informacion['avisos'] = <Map<String, Object?>>[
+          ...(informacion['avisos']! as List<Map<String, Object?>>),
+          for (int i = 3; i <= 6; i++)
+            <String, Object?>{
+              'id_aviso': 'AVI-$i',
+              'titulo': 'Aviso institucional $i',
+              'resumen': 'Detalle del aviso institucional $i.',
+              'id_campus': 1,
+              'fecha_publicacion': '2026-11-${10 + i}',
+            },
+        ];
+
         final ApiClient apiClient = ApiClient(
-          httpClient: crearMockApi(),
+          httpClient: crearMockApi(
+            materias: materias,
+            informacion: informacion,
+          ),
           cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
         );
 
         await tester.pumpWidget(
@@ -923,18 +1091,208 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        expect(find.text('5 cursos'), findsOneWidget);
+        expect(find.text('VER TODOS LOS CURSOS'), findsOneWidget);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('inicio-cursos-siguiente')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('inicio-cursos-siguiente')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('inicio-cursos-siguiente')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('inicio-cursos-anterior')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('inicio-ver-avisos-button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('inicio-ver-avisos-button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('avisos-lista-completa')), findsOneWidget);
+        expect(find.text('6 avisos publicados'), findsOneWidget);
+        await tester.tap(find.byTooltip('Cerrar').last);
+        await tester.pumpAndSettle();
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'Abre el menu hamburguesa en celular y navega a un modulo secundario',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('dashboard-menu-button')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('dashboard-menu-button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('dashboard-menu-drawer')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('drawer-nav-horario')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('horario-view')), findsOneWidget);
+        apiClient.dispose();
+      },
+    );
+
+    testWidgets(
+      'Las migas y el boton de regreso conservan la pantalla anterior',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ApiClient apiClient = ApiClient(
+          httpClient: crearMockApi(),
+          cacheService: OfflineCacheService(store: _MemoriaStore()),
+          tokenProvider: () async => 'jwt-valido',
+          campusIdProvider: () async => 1,
+        );
+
+        await tester.pumpWidget(
+          envolverDashboard(
+            apiClient: apiClient,
+            tareasRepository: MockTareasRepository(latencia: Duration.zero),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('dashboard-back-section-button')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('nav-cursos')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Cursos',
+        );
+        expect(
+          find.byKey(const Key('dashboard-back-section-button')),
+          findsOneWidget,
+        );
 
         await tester.tap(
-          find.byKey(const Key('dashboard-notifications-button')),
+          find.byKey(const Key('dashboard-back-section-button')),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('notificaciones-panel')), findsOneWidget);
-        expect(find.text('Notificaciones'), findsOneWidget);
-        expect(find.text('Periodo de Inscripciones 2026-2'), findsWidgets);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Inicio',
+        );
+
+        await tester.tap(find.byKey(const Key('nav-cursos')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('breadcrumb-aula-virtual')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('dashboard-header-title')))
+              .data,
+          'Inicio',
+        );
         apiClient.dispose();
       },
     );
+
+    testWidgets('Edita el nombre del perfil y actualiza el saludo de Inicio', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _MemoriaStore store = _MemoriaStore();
+      final OfflineCacheService cache = OfflineCacheService(store: store);
+      final ApiClient apiClient = ApiClient(
+        httpClient: crearMockApi(),
+        cacheService: cache,
+        tokenProvider: () async => 'jwt-valido',
+        campusIdProvider: () async => 1,
+      );
+      final HttpAuthRepository authRepo = HttpAuthRepository(
+        apiClient: apiClient,
+        storage: SessionStorage(store: store),
+        offlineCache: cache,
+        habilitarRetardoProgresivo: false,
+      );
+
+      await tester.pumpWidget(
+        EsimmaApp(
+          apiClient: apiClient,
+          authRepository: authRepo,
+          sesionInicial: crearSesionAlumno(),
+          moduloInicial: 'Aula Virtual',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('dashboard-profile-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ir a Perfil'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('perfil-editar-nombre')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('perfil-nombre-field')),
+        'Angel Azael',
+      );
+      await tester.tap(find.byKey(const Key('perfil-nombre-guardar')));
+      await tester.pumpAndSettle();
+
+      expect(store.datos['auth_nombre'], 'Angel Azael');
+
+      await tester.tap(find.byKey(const Key('breadcrumb-aula-virtual')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bienvenido, Angel Azael'), findsOneWidget);
+      apiClient.dispose();
+    });
 
     testWidgets('No muestra terminos tecnicos en las pantallas del shell', (
       WidgetTester tester,

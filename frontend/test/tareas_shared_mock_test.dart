@@ -10,10 +10,20 @@ import 'package:esimma_frontend/domain/entities/usuario_sesion.dart';
 import 'package:esimma_frontend/main.dart';
 import 'package:esimma_frontend/presentation/screens/tareas/tareas_alumno_view.dart';
 import 'package:esimma_frontend/presentation/screens/tareas/tareas_docente_view.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+// Despliega el menu lateral oculto simulando la entrada del puntero
+Future<void> _expandirMenuLateral(WidgetTester tester) async {
+  final MouseRegion region = tester.widget<MouseRegion>(
+    find.byKey(const Key('dashboard-sidebar-hover-region')),
+  );
+  region.onEnter?.call(const PointerEnterEvent());
+  await tester.pumpAndSettle();
+}
 
 class _StoreMemoria implements SecureKeyValueStore {
   final Map<String, String> datos = <String, String>{};
@@ -175,6 +185,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _expandirMenuLateral(tester);
       await tester.tap(find.byKey(const Key('nav-tareas')));
       await tester.pumpAndSettle();
 
@@ -234,6 +245,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'carga inicial docente');
 
+      await _expandirMenuLateral(tester);
       await tester.tap(find.byKey(const Key('nav-tareas')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'abrir tareas docente');
@@ -250,6 +262,7 @@ void main() {
       expect(find.byKey(const Key('publicar-exito')), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'publicar tarea');
 
+      await _expandirMenuLateral(tester);
       await tester.tap(find.byKey(const Key('nav-perfil')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile-logout-button')));
@@ -279,6 +292,7 @@ void main() {
         isNull,
         reason: 'abrir Aula Virtual alumno',
       );
+      await _expandirMenuLateral(tester);
       await tester.tap(find.byKey(const Key('nav-tareas')));
       await tester.pumpAndSettle();
 

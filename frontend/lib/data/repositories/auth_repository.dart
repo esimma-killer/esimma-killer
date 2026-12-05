@@ -88,6 +88,9 @@ abstract class AuthRepository {
   // Cierra la sesion actual y elimina los tokens persistidos
   Future<void> cerrarSesion();
 
+  // Actualiza el nombre visible del perfil y lo conserva entre sesiones
+  Future<void> actualizarNombrePerfil(String nombre);
+
   // Persiste la preferencia de modo oscuro del usuario entre sesiones
   Future<void> guardarTemaOscuro(bool isDarkMode);
 

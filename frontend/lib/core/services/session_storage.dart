@@ -133,6 +133,22 @@ class SessionStorage {
     }
   }
 
+  // Actualiza solo el nombre visible sin tocar tokens ni vigencia
+  Future<void> actualizarNombre(String nombre) async {
+    final String limpio = nombre.trim();
+    try {
+      if (limpio.isEmpty) {
+        await _store.delete(key: _keyNombre);
+      } else {
+        await _store.write(key: _keyNombre, value: limpio);
+      }
+    } on MissingPluginException {
+      // Ignora falta de plugin nativo en pruebas sin canal registrado
+    } on PlatformException {
+      // Evita interrupciones si el almacenamiento local no esta disponible
+    }
+  }
+
   // Restaura la sesion guardada o limpia los datos si ya expiro
   Future<UsuarioSesion?> restaurarSesion() async {
     _ultimaSesionExpiro = false;
@@ -199,6 +215,7 @@ class SessionStorage {
       await _store.delete(key: _keyToken);
       await _store.delete(key: _keyRefreshToken);
       await _store.delete(key: _keyExpira);
+      await _store.delete(key: _keyNombre);
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas sin canal registrado
     } on PlatformException {

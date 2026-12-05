@@ -168,10 +168,7 @@ class HttpAuthRepository implements AuthRepository {
       }
 
       final String idUsuario = (meRaw['id_usuario'] ?? '').toString();
-      final String nombreCompleto =
-          (meRaw['nombre'] ?? meRaw['nombre_completo'] ?? '')
-              .toString()
-              .trim();
+      final String? nombreCompleto = (meRaw['nombre'] as String?)?.trim();
       final String correoConfirmado =
           (meRaw['correo_institucional'] as String?)?.trim().toLowerCase() ??
           correoNormalizado;
@@ -186,7 +183,9 @@ class HttpAuthRepository implements AuthRepository {
 
       return DesafioMfa(
         idUsuario: idUsuario.isEmpty ? null : idUsuario,
-        nombreCompleto: nombreCompleto.isEmpty ? null : nombreCompleto,
+        nombreCompleto: (nombreCompleto == null || nombreCompleto.isEmpty)
+            ? null
+            : nombreCompleto,
         correoInstitucional: correoConfirmado,
         rolBackend: rolBackend,
         idCampus: idCampus,
@@ -312,6 +311,12 @@ class HttpAuthRepository implements AuthRepository {
   Future<void> cerrarSesion() async {
     await _storage.limpiarSesion();
     await offlineCache?.limpiarTodo();
+  }
+
+  // Persiste el nombre visible editado desde el perfil
+  @override
+  Future<void> actualizarNombrePerfil(String nombre) {
+    return _storage.actualizarNombre(nombre);
   }
 
   // Persiste la preferencia de modo oscuro

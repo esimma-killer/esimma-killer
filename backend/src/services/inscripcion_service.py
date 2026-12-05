@@ -123,9 +123,71 @@ class InscripcionService:
             id_campus=CampusUAA.SUR,
             periodo_semestral="2026-2",
         )
+        materias_central = [
+            Materia(
+                clave="ISC-604",
+                nombre="Arquitectura de Software",
+                creditos=8,
+                cupo_maximo=28,
+                id_campus=CampusUAA.CENTRAL,
+                periodo_semestral="2026-2",
+            ),
+            Materia(
+                clave="ISC-605",
+                nombre="Inteligencia Artificial",
+                creditos=8,
+                cupo_maximo=24,
+                id_campus=CampusUAA.CENTRAL,
+                periodo_semestral="2026-2",
+            ),
+            Materia(
+                clave="ISC-606",
+                nombre="Redes de Computadoras",
+                creditos=8,
+                cupo_maximo=30,
+                id_campus=CampusUAA.CENTRAL,
+                periodo_semestral="2026-2",
+            ),
+            Materia(
+                clave="ISC-607",
+                nombre="Gestion de Proyectos de Software",
+                creditos=6,
+                cupo_maximo=26,
+                id_campus=CampusUAA.CENTRAL,
+                periodo_semestral="2026-2",
+            ),
+        ]
+        materias_sur = [
+            Materia(
+                clave="ISC-608",
+                nombre="Desarrollo de Aplicaciones Moviles",
+                creditos=8,
+                cupo_maximo=28,
+                id_campus=CampusUAA.SUR,
+                periodo_semestral="2026-2",
+            ),
+            Materia(
+                clave="ISC-611",
+                nombre="Computo en la Nube",
+                creditos=8,
+                cupo_maximo=25,
+                id_campus=CampusUAA.SUR,
+                periodo_semestral="2026-2",
+            ),
+            Materia(
+                clave="ISC-610",
+                nombre="Analitica de Datos",
+                creditos=8,
+                cupo_maximo=25,
+                id_campus=CampusUAA.SUR,
+                periodo_semestral="2026-2",
+            ),
+        ]
         self._materias[materia_dist.clave] = materia_dist
         self._materias[materia_seg.clave] = materia_seg
         self._materias[materia_flutter.clave] = materia_flutter
+        for materia in [*materias_central, *materias_sur]:
+            self._materias[materia.clave] = materia
 
         tarea_shard = Tarea(
             id_tarea="TAR-001",

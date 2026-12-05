@@ -6,18 +6,18 @@ import 'auth_repository.dart';
 
 // Registro interno inmutable para las credenciales de demostracion
 class _UsuarioDemo {
-  final String? nombreCompleto;
   final String correo;
   final String password;
   final String rolBackend;
   final int? idCampus;
+  final String nombre;
 
   const _UsuarioDemo({
-    this.nombreCompleto,
     required this.correo,
     required this.password,
     required this.rolBackend,
     required this.idCampus,
+    required this.nombre,
   });
 }
 
@@ -35,38 +35,38 @@ class MockAuthRepository implements AuthRepository {
   static const Map<String, _UsuarioDemo> _usuariosDemo = <String, _UsuarioDemo>{
     'alumno.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'alumno.central@edu.uaa.mx',
-      nombreCompleto: 'Alumno',
       password: 'AlumnoCentral123!',
       rolBackend: 'estudiante',
       idCampus: 1,
+      nombre: 'Gael Emiliano Nafarrate',
     ),
     'profesor.central@edu.uaa.mx': _UsuarioDemo(
       correo: 'profesor.central@edu.uaa.mx',
-      nombreCompleto: 'Docente',
       password: 'ProfesorCentral123!',
       rolBackend: 'profesor',
       idCampus: 1,
+      nombre: 'David Montoya',
     ),
     'coordinador@edu.uaa.mx': _UsuarioDemo(
       correo: 'coordinador@edu.uaa.mx',
-      nombreCompleto: 'Administrativo',
       password: 'Coordinador123!',
       rolBackend: 'coordinador',
       idCampus: null,
+      nombre: 'Francisco Javier Sanchez',
     ),
     'al123456@edu.uaa.mx': _UsuarioDemo(
       correo: 'al123456@edu.uaa.mx',
-      nombreCompleto: 'Alumno',
       password: 'Alumno123!',
       rolBackend: 'estudiante',
       idCampus: 1,
+      nombre: 'Alumno de Prueba',
     ),
     'docente00001@edu.uaa.mx': _UsuarioDemo(
       correo: 'docente00001@edu.uaa.mx',
-      nombreCompleto: 'Docente',
       password: 'Docente123!',
       rolBackend: 'profesor',
       idCampus: 1,
+      nombre: 'Docente de Prueba',
     ),
   };
 
@@ -187,7 +187,6 @@ class MockAuthRepository implements AuthRepository {
     _limpiarProteccionFuerzaBruta(correoNormalizado);
     final DateTime marcaActual = _reloj();
     return DesafioMfa(
-      nombreCompleto: usuario.nombreCompleto,
       correoInstitucional: usuario.correo,
       rolBackend: usuario.rolBackend,
       idCampus: usuario.idCampus,
@@ -196,6 +195,7 @@ class MockAuthRepository implements AuthRepository {
         usuario.correo,
       ),
       expiraEn: marcaActual.add(duracionDesafioMfa),
+      nombreCompleto: usuario.nombre,
     );
   }
 
@@ -273,6 +273,12 @@ class MockAuthRepository implements AuthRepository {
   Future<void> cerrarSesion() async {
     await _storage.limpiarSesion();
     await offlineCache?.limpiarTodo();
+  }
+
+  // Persiste el nombre visible editado desde el perfil
+  @override
+  Future<void> actualizarNombrePerfil(String nombre) {
+    return _storage.actualizarNombre(nombre);
   }
 
   // Guarda la preferencia de tema oscuro del usuario

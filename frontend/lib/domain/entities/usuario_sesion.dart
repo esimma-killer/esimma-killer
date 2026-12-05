@@ -68,6 +68,20 @@ class UsuarioSesion {
     );
   }
 
+  // Devuelve una copia de la sesion con el nombre visible actualizado
+  UsuarioSesion copiarConNombre(String nuevoNombre) {
+    return UsuarioSesion(
+      idUsuario: idUsuario,
+      nombreCompleto: nuevoNombre,
+      correoInstitucional: correoInstitucional,
+      rolBackend: rolBackend,
+      idCampus: idCampus,
+      token: token,
+      refreshToken: refreshToken,
+      expiraEn: expiraEn,
+    );
+  }
+
   // Devuelve la etiqueta visible del rol segun el contrato del backend
   String get rolEtiqueta {
     switch (rolBackend) {
