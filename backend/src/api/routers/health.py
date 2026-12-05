@@ -4,7 +4,9 @@ import socket
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
+import psycopg
 from fastapi import APIRouter
+from pymongo import MongoClient
 
 from src.api.schemas import HealthResponseModel
 from src.core.config import get_settings
@@ -35,13 +37,40 @@ def _sondear_nodo_tcp(
         return f"offline (unreachable{sufijo_tls})"
 
 
+def _sondear_postgres(dsn: str, etiqueta: str) -> str:
+    """Valida autenticacion y ejecucion de consulta real contra PostgreSQL."""
+    if not dsn:
+        return "offline (invalid_dsn)"
+    try:
+        with psycopg.connect(dsn, connect_timeout=5) as connection:
+            connection.execute("SELECT 1").fetchone()
+        return f"online ({etiqueta}, authenticated)"
+    except Exception:
+        return f"offline (authentication_or_connection_failed)"
+
+
+def _sondear_mongo(uri: str) -> str:
+    """Ejecuta ping real contra MongoDB, compatible con mongodb y mongodb+srv."""
+    if not uri:
+        return "offline (invalid_uri)"
+    try:
+        client = MongoClient(uri, serverSelectionTimeoutMS=5000)
+        if client.admin.command("ping").get("ok") == 1:
+            client.close()
+            return "online (ping authenticated)"
+        client.close()
+        return "offline (ping_failed)"
+    except Exception:
+        return "offline (authentication_or_connection_failed)"
+
+
 @router.get(
     "",
     response_model=HealthResponseModel,
     summary="Comprobacion de salud de la API y nodos distribuidos",
     description=(
         "Verifica la disponibilidad del contenedor de la API REST y sondea en tiempo real "
-        "la conectividad TCP hacia PostgreSQL (Campus Central y Campus Sur) y MongoDB."
+        "la conectividad hacia PostgreSQL (Campus Central y Campus Sur) y MongoDB."
     ),
 )
 def verificar_salud() -> HealthResponseModel:
@@ -54,23 +83,16 @@ def verificar_salud() -> HealthResponseModel:
         environment=settings.environment,
         timestamp=datetime.now(UTC).isoformat(),
         shards_status={
-            "shard_campus_central_id_1": _sondear_nodo_tcp(
+            "shard_campus_central_id_1": _sondear_postgres(
                 settings.shard_central_dsn,
-                puerto_por_defecto=5432,
-                etiqueta_online="tcp_reachable",
-                indicador_tls="sslmode=require",
+                "tcp_and_login",
             ),
-            "shard_campus_sur_id_2": _sondear_nodo_tcp(
+            "shard_campus_sur_id_2": _sondear_postgres(
                 settings.shard_sur_dsn,
-                puerto_por_defecto=5432,
-                etiqueta_online="remote_tcp_reachable",
-                indicador_tls="sslmode=require",
+                "tcp_and_login",
             ),
-            "mongodb_analytics_replica_set": _sondear_nodo_tcp(
+            "mongodb_analytics_replica_set": _sondear_mongo(
                 settings.mongo_uri,
-                puerto_por_defecto=27017,
-                etiqueta_online="tcp_reachable",
-                indicador_tls="tls=true",
             ),
         },
     )
