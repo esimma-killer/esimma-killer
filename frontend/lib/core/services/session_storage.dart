@@ -43,13 +43,13 @@ class SharedPreferencesKeyValueStore implements SecureKeyValueStore {
 // Servicio encargado de persistir la sesion JWT y la preferencia de tema sin guardar contrasenas
 class SessionStorage {
   static const String _keyUserId = 'auth_user_id';
+  static const String _keyNombre = 'auth_nombre';
   static const String _keyEmail = 'auth_email';
   static const String _keyRole = 'auth_role';
   static const String _keyCampus = 'auth_campus';
   static const String _keyToken = 'auth_token';
   static const String _keyRefreshToken = 'auth_refresh_token';
   static const String _keyExpira = 'auth_expira';
-  static const String _keyNombre = 'auth_nombre';
   static const String _keyDarkMode = 'pref_dark_mode';
 
   final SecureKeyValueStore _store;
@@ -104,6 +104,11 @@ class SessionStorage {
       } else {
         await _store.delete(key: _keyUserId);
       }
+      if (sesion.nombreCompleto != null && sesion.nombreCompleto!.isNotEmpty) {
+        await _store.write(key: _keyNombre, value: sesion.nombreCompleto!);
+      } else {
+        await _store.delete(key: _keyNombre);
+      }
       await _store.write(key: _keyEmail, value: sesion.correoInstitucional);
       await _store.write(key: _keyRole, value: sesion.rolBackend);
       if (sesion.idCampus != null) {
@@ -121,12 +126,6 @@ class SessionStorage {
         key: _keyExpira,
         value: sesion.expiraEn.toIso8601String(),
       );
-      final String? nombre = sesion.nombreCompleto?.trim();
-      if (nombre != null && nombre.isNotEmpty) {
-        await _store.write(key: _keyNombre, value: nombre);
-      } else {
-        await _store.delete(key: _keyNombre);
-      }
     } on MissingPluginException {
       // Ignora falta de plugin nativo en pruebas de widget sin canal registrado
     } on PlatformException {
@@ -155,13 +154,13 @@ class SessionStorage {
     _ultimaSesionExpiro = false;
     try {
       final String? idUsuario = await _store.read(key: _keyUserId);
+      final String? nombre = await _store.read(key: _keyNombre);
       final String? correo = await _store.read(key: _keyEmail);
       final String? rol = await _store.read(key: _keyRole);
       final String? campusRaw = await _store.read(key: _keyCampus);
       final String? token = await _store.read(key: _keyToken);
       final String? refreshToken = await _store.read(key: _keyRefreshToken);
       final String? expiraRaw = await _store.read(key: _keyExpira);
-      final String? nombre = await _store.read(key: _keyNombre);
 
       if (correo == null ||
           rol == null ||
@@ -181,6 +180,7 @@ class SessionStorage {
 
       final UsuarioSesion sesion = UsuarioSesion(
         idUsuario: idUsuario,
+        nombreCompleto: nombre,
         correoInstitucional: correo,
         rolBackend: rol,
         idCampus: campusRaw == null || campusRaw.isEmpty
@@ -189,7 +189,6 @@ class SessionStorage {
         token: token,
         refreshToken: refreshToken,
         expiraEn: expiraEn,
-        nombreCompleto: nombre,
       );
 
       if (sesion.estaExpirada(_reloj())) {

@@ -1640,122 +1640,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // Destinos visibles en la barra inferior movil; el resto vive en "Mas"
-  static const List<DashboardSection> _seccionesMovil = <DashboardSection>[
-    DashboardSection.inicio,
-    DashboardSection.cursos,
-    DashboardSection.tareas,
-    DashboardSection.finanzas,
-    DashboardSection.perfil,
-  ];
-
-  int _indiceNavegacionMovil() {
-    final int index = _seccionesMovil.indexOf(_seccionActiva);
-    return index >= 0 ? index : _seccionesMovil.length;
-  }
-
-  void _seleccionarDestinoMovil(int index) {
-    if (index >= _seccionesMovil.length) {
-      _abrirMasModulos();
-      return;
-    }
-    _seleccionarSeccion(_seccionesMovil[index]);
-  }
-
-  // Hoja de navegacion secundaria para modulos que no caben en la barra inferior
-  Future<void> _abrirMasModulos() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext sheetContext) {
-        final ThemeData theme = Theme.of(sheetContext);
-        Widget item({
-          required IconData icono,
-          required String titulo,
-          required String subtitulo,
-          required VoidCallback onTap,
-        }) {
-          return ListTile(
-            leading: Icon(icono, color: theme.colorScheme.primary),
-            title: Text(
-              titulo,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(subtitulo),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              onTap();
-            },
-          );
-        }
-
-        return Card(
-          margin: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Mas modulos de Aula Virtual',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Cerrar',
-                    ),
-                  ],
-                ),
-              ),
-              item(
-                icono: Icons.how_to_reg_outlined,
-                titulo: 'Inscripciones',
-                subtitulo: 'Catalogo, cupo y carga academica',
-                onTap: () =>
-                    _seleccionarSeccion(DashboardSection.inscripciones),
-              ),
-              item(
-                icono: Icons.schedule_outlined,
-                titulo: 'Horario',
-                subtitulo: 'Clases de la semana y aulas',
-                onTap: () => _seleccionarSeccion(DashboardSection.horario),
-              ),
-              item(
-                icono: Icons.school_outlined,
-                titulo: 'Kardex',
-                subtitulo: 'Promedio, creditos e historial',
-                onTap: () => _seleccionarSeccion(DashboardSection.kardex),
-              ),
-              if (widget.sesion.rolBackend == 'coordinador')
-                item(
-                  icono: Icons.insights_outlined,
-                  titulo: 'Analitica',
-                  subtitulo: 'Puntualidad, carga academica y trafico',
-                  onTap: () => _seleccionarSeccion(DashboardSection.analitica),
-                ),
-              item(
-                icono: Icons.calendar_month_outlined,
-                titulo: 'Calendario escolar',
-                subtitulo: 'Fechas clave del periodo',
-                onTap: _abrirCalendarioModal,
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   // Cuenta las notificaciones accionables del rol y los avisos del campus
   int _notificacionesPendientes() {
     final int tareas = widget.sesion.rolBackend == 'estudiante'
@@ -3541,17 +3425,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color surfaceColor = isDark
-        ? AppColors.darkSurface
-        : AppColors.lightSurface;
-    final Color borderColor = isDark
-        ? AppColors.darkBorder
-        : AppColors.lightBorder;
-    final Color indicatorColor =
-        (isDark ? AppColors.secondaryBlue : AppColors.primaryNavy).withValues(
-          alpha: isDark ? 0.25 : 0.12,
-        );
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -3647,58 +3520,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ],
                     ),
             ),
-            bottomNavigationBar: isMobile
-                ? Container(
-                    decoration: BoxDecoration(
-                      color: surfaceColor,
-                      border: Border(
-                        top: BorderSide(color: borderColor, width: 1),
-                      ),
-                    ),
-                    child: NavigationBar(
-                      key: const Key('dashboard-bottom-nav'),
-                      selectedIndex: _indiceNavegacionMovil(),
-                      onDestinationSelected: _seleccionarDestinoMovil,
-                      backgroundColor: surfaceColor,
-                      indicatorColor: indicatorColor,
-                      elevation: 0,
-                      labelBehavior:
-                          NavigationDestinationLabelBehavior.alwaysShow,
-                      destinations: const <NavigationDestination>[
-                        NavigationDestination(
-                          icon: Icon(Icons.dashboard_outlined),
-                          selectedIcon: Icon(Icons.dashboard),
-                          label: 'Inicio',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.menu_book_outlined),
-                          selectedIcon: Icon(Icons.menu_book),
-                          label: 'Cursos',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.assignment_outlined),
-                          selectedIcon: Icon(Icons.assignment),
-                          label: 'Tareas',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.payments_outlined),
-                          selectedIcon: Icon(Icons.payments),
-                          label: 'Finanzas',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.person_outline),
-                          selectedIcon: Icon(Icons.person),
-                          label: 'Perfil',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.more_horiz),
-                          selectedIcon: Icon(Icons.more_horiz),
-                          label: 'Mas',
-                        ),
-                      ],
-                    ),
-                  )
-                : null,
           ),
         );
       },

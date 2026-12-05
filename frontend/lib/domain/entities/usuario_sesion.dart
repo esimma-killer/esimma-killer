@@ -1,24 +1,54 @@
 // Entidad de dominio que representa una sesion autenticada en LumenUAA
 class UsuarioSesion {
   final String? idUsuario;
+  final String? nombreCompleto;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
   final String token;
   final String? refreshToken;
   final DateTime expiraEn;
-  final String? nombreCompleto;
 
   const UsuarioSesion({
     this.idUsuario,
+    this.nombreCompleto,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
     required this.token,
     this.refreshToken,
     required this.expiraEn,
-    this.nombreCompleto,
   });
+
+  // Nombre visible del usuario, con respaldo legible a partir del correo
+  String get nombreVisible {
+    final String nombre = nombreCompleto?.trim() ?? '';
+    if (nombre.isNotEmpty) {
+      return nombre;
+    }
+    final String local = correoInstitucional.split('@').first.trim();
+    if (local.isEmpty) {
+      return rolEtiqueta;
+    }
+    final RegExpMatch? alumno = RegExp(r'^al(\d+)$').firstMatch(local);
+    if (alumno != null) {
+      return 'Alumno ${alumno.group(1)}';
+    }
+    final List<String> partes = local
+        .split(RegExp(r'[._-]+'))
+        .where((String parte) => parte.trim().isNotEmpty)
+        .toList(growable: false);
+    if (partes.isEmpty) {
+      return rolEtiqueta;
+    }
+    return partes
+        .map(
+          (String parte) => parte.isEmpty
+              ? parte
+              : '${parte.substring(0, 1).toUpperCase()}${parte.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
 
   // Devuelve una copia de la sesion actualizando tokens tras una renovacion JWT
   UsuarioSesion copiarConTokens({
@@ -28,13 +58,13 @@ class UsuarioSesion {
   }) {
     return UsuarioSesion(
       idUsuario: idUsuario,
+      nombreCompleto: nombreCompleto,
       correoInstitucional: correoInstitucional,
       rolBackend: rolBackend,
       idCampus: idCampus,
       token: nuevoToken,
       refreshToken: nuevoRefreshToken ?? refreshToken,
       expiraEn: nuevaExpiracion ?? expiraEn,
-      nombreCompleto: nombreCompleto,
     );
   }
 
@@ -42,37 +72,14 @@ class UsuarioSesion {
   UsuarioSesion copiarConNombre(String nuevoNombre) {
     return UsuarioSesion(
       idUsuario: idUsuario,
+      nombreCompleto: nuevoNombre,
       correoInstitucional: correoInstitucional,
       rolBackend: rolBackend,
       idCampus: idCampus,
       token: token,
       refreshToken: refreshToken,
       expiraEn: expiraEn,
-      nombreCompleto: nuevoNombre,
     );
-  }
-
-  // Nombre legible para encabezados; usa el correo solo como respaldo
-  String get nombreVisible {
-    final String nombre = (nombreCompleto ?? '').trim();
-    if (nombre.isNotEmpty) {
-      return nombre;
-    }
-
-    final String local = correoInstitucional.split('@').first.trim();
-    final String limpio = local.replaceAll(RegExp(r'[0-9._-]+'), ' ').trim();
-    if (limpio.isEmpty) {
-      return rolEtiqueta;
-    }
-
-    return limpio
-        .split(RegExp(r'\s+'))
-        .where((String parte) => parte.isNotEmpty)
-        .map(
-          (String parte) =>
-              '${parte[0].toUpperCase()}${parte.substring(1).toLowerCase()}',
-        )
-        .join(' ');
   }
 
   // Devuelve la etiqueta visible del rol segun el contrato del backend

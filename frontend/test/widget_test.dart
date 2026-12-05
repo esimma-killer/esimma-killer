@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 UsuarioSesion _sesionPruebaLanding() {
   return UsuarioSesion(
     correoInstitucional: 'al123456@edu.uaa.mx',
+    nombreCompleto: 'Angel Azael Fajardo Espino',
     rolBackend: 'estudiante',
     idCampus: 1,
     token: 'mock-estudiante-1-test',

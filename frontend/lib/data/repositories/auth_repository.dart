@@ -28,6 +28,7 @@ bool esCorreoInstitucionalAprobado(String valor) {
 // Desafio temporal de verificacion en dos pasos simulado con Microsoft Authenticator
 class DesafioMfa {
   final String? idUsuario;
+  final String? nombreCompleto;
   final String correoInstitucional;
   final String rolBackend;
   final int? idCampus;
@@ -35,10 +36,10 @@ class DesafioMfa {
   final DateTime expiraEn;
   final String? accessToken;
   final String? refreshToken;
-  final String? nombreCompleto;
 
   const DesafioMfa({
     this.idUsuario,
+    this.nombreCompleto,
     required this.correoInstitucional,
     required this.rolBackend,
     required this.idCampus,
@@ -46,7 +47,6 @@ class DesafioMfa {
     required this.expiraEn,
     this.accessToken,
     this.refreshToken,
-    this.nombreCompleto,
   });
 
   // Indica si la solicitud de verificacion ya supero su vigencia

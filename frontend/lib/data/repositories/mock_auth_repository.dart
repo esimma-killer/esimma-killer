@@ -214,13 +214,14 @@ class MockAuthRepository implements AuthRepository {
     }
 
     final UsuarioSesion sesion = UsuarioSesion(
+      idUsuario: desafio.idUsuario,
+      nombreCompleto: desafio.nombreCompleto,
       correoInstitucional: desafio.correoInstitucional,
       rolBackend: desafio.rolBackend,
       idCampus: desafio.idCampus,
       token:
           'mock-${desafio.rolBackend}-${desafio.idCampus ?? 0}-${ahora.millisecondsSinceEpoch}',
       expiraEn: ahora.add(duracionSesion),
-      nombreCompleto: desafio.nombreCompleto,
     );
 
     await _storage.guardarSesion(sesion);

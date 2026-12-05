@@ -168,6 +168,7 @@ class HttpAuthRepository implements AuthRepository {
       }
 
       final String idUsuario = (meRaw['id_usuario'] ?? '').toString();
+      final String? nombreCompleto = (meRaw['nombre'] as String?)?.trim();
       final String correoConfirmado =
           (meRaw['correo_institucional'] as String?)?.trim().toLowerCase() ??
           correoNormalizado;
@@ -176,13 +177,15 @@ class HttpAuthRepository implements AuthRepository {
       final int? idCampus = campusRaw is int
           ? campusRaw
           : int.tryParse(campusRaw?.toString() ?? '');
-      final String? nombreCompleto = (meRaw['nombre'] as String?)?.trim();
 
       _limpiarProteccionFuerzaBruta(correoNormalizado);
       final DateTime marcaActual = _reloj();
 
       return DesafioMfa(
         idUsuario: idUsuario.isEmpty ? null : idUsuario,
+        nombreCompleto: (nombreCompleto == null || nombreCompleto.isEmpty)
+            ? null
+            : nombreCompleto,
         correoInstitucional: correoConfirmado,
         rolBackend: rolBackend,
         idCampus: idCampus,
@@ -193,7 +196,6 @@ class HttpAuthRepository implements AuthRepository {
         expiraEn: marcaActual.add(duracionDesafioMfa),
         accessToken: accessToken,
         refreshToken: refreshToken,
-        nombreCompleto: nombreCompleto,
       );
     } on ApiException catch (excepcion) {
       if (excepcion.type == ApiErrorType.noAutorizado) {
@@ -231,13 +233,13 @@ class HttpAuthRepository implements AuthRepository {
 
     final UsuarioSesion sesion = UsuarioSesion(
       idUsuario: desafio.idUsuario,
+      nombreCompleto: desafio.nombreCompleto,
       correoInstitucional: desafio.correoInstitucional,
       rolBackend: desafio.rolBackend,
       idCampus: desafio.idCampus,
       token: accessToken,
       refreshToken: desafio.refreshToken,
       expiraEn: ahora.add(duracionSesion),
-      nombreCompleto: desafio.nombreCompleto,
     );
 
     await _storage.guardarSesion(sesion);
