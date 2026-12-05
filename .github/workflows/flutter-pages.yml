@@ -37,7 +37,7 @@ jobs:
         run: >-
           flutter build web --release
           --base-href="/esimma-killer/"
-          --dart-define=API_BASE_URL="https://rows-interstate-intelligence-hansen.trycloudflare.com/api/v1"
+          --dart-define=API_BASE_URL="https://disposal-holds-early-chronic.trycloudflare.com/api/v1"
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
