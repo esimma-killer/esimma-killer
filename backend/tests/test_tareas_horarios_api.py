@@ -151,11 +151,14 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
     with TestClient(app) as client:
         login_alumno = client.post(
             "/api/v1/auth/login",
-            json={"correo_institucional":"al000001@edu.uaa.mx","password":"Cuenta2026!"},
+            json={"correo_institucional": "al000001@edu.uaa.mx", "password": "Cuenta2026!"},
         )
         login_docente = client.post(
             "/api/v1/auth/login",
-            json={"correo_institucional":"administrativo.001@edu.uaa.mx","password":"Cuenta2026!"},
+            json={
+                "correo_institucional": "administrativo.001@edu.uaa.mx",
+                "password": "Cuenta2026!",
+            },
         )
         assert login_alumno.status_code == 200
         assert login_docente.status_code == 200
