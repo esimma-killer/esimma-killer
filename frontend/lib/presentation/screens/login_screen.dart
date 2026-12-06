@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/repositories/auth_repository.dart';
-import '../../data/repositories/mock_auth_repository.dart';
+import '../../data/repositories/http_auth_repository.dart';
 import '../../domain/entities/usuario_sesion.dart';
 import '../../domain/exceptions/auth_exception.dart';
 
@@ -43,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _authRepository = widget.authRepository ?? MockAuthRepository();
+    _authRepository = widget.authRepository ??
+        HttpAuthRepository(apiClient: ApiClient(reloj: DateTime.now));
   }
 
   @override

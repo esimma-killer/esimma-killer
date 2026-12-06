@@ -1,6 +1,7 @@
 """Fixtures compartidas de Pytest para instancias sinteticas del dominio y servicios."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from src.api.dependencies import reset_services_for_testing
@@ -16,6 +17,27 @@ from src.domain import (
     Tarea,
 )
 from src.services import InscripcionService, PagoService
+
+
+def _cargar_env_local() -> None:
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+    if not env_path.exists():
+        return
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        import os
+
+        os.environ[key.strip()] = value.strip().strip('"')
+
+
+_cargar_env_local()
+
+from src.core.config import get_settings
+
+get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)

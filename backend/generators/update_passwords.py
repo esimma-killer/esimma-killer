@@ -6,7 +6,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import psycopg
-
 from src.security.auth import hash_password
 
 
@@ -22,7 +21,7 @@ def load_dotenv(path: Path) -> dict[str, str]:
 
 
 def main() -> None:
-    env = load_dotenv(Path(__file__).resolve().parents[1] / '.env')
+    env = load_dotenv(Path(__file__).resolve().parents[1] / ".env")
     password_hash = hash_password("Cuenta2026!")
     demo_hash = hash_password("Coordinador123!")
 
@@ -36,8 +35,8 @@ def main() -> None:
                 "UPDATE usuarios SET password_hash=%s WHERE correo_institucional='coordinador@edu.uaa.mx'",
                 (demo_hash,),
             )
-            print(key, 'password_hashes_updated')
+            print(key, "password_hashes_updated")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

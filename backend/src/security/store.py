@@ -8,7 +8,9 @@ from src.core.config import get_settings
 from src.security.models import AuthUser
 
 
-def _buscar_en_shard(dsn: str, correo: str | None = None, user_id: int | None = None) -> dict | None:
+def _buscar_en_shard(
+    dsn: str, correo: str | None = None, user_id: int | None = None
+) -> dict | None:
     with psycopg.connect(dsn, connect_timeout=5) as connection:
         if correo is not None:
             filtro = "u.correo_institucional=%s"

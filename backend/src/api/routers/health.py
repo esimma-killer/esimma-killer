@@ -46,7 +46,7 @@ def _sondear_postgres(dsn: str, etiqueta: str) -> str:
             connection.execute("SELECT 1").fetchone()
         return f"online ({etiqueta}, authenticated)"
     except Exception:
-        return f"offline (authentication_or_connection_failed)"
+        return "offline (authentication_or_connection_failed)"
 
 
 def _sondear_mongo(uri: str) -> str:

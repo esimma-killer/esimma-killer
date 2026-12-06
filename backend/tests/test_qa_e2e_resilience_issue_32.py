@@ -42,7 +42,7 @@ def test_qa_concurrencia_inscripciones_sin_sobrecupo_ni_huerfanos() -> None:
     reset_services_for_testing()
     app = create_app()
     client = TestClient(app)
-    headers_coord = _login_bearer(client, "coordinador@edu.uaa.mx", "Coordinador123!")
+    headers_coord = _login_bearer(client, "ad000001@edu.uaa.mx", "Cuenta2026!")
 
     # Crear materia de prueba con cupo estricto de 10 en Campus Central
     resp_mat = client.post(
@@ -178,7 +178,7 @@ def test_qa_simulacion_caida_nodo_campus_y_resiliencia_api() -> None:
     reset_services_for_testing()
     app = create_app()
     client = TestClient(app)
-    headers_coord = _login_bearer(client, "coordinador@edu.uaa.mx", "Coordinador123!")
+    headers_coord = _login_bearer(client, "ad000001@edu.uaa.mx", "Cuenta2026!")
 
     # 1. Intento de cruce entre Campus Central (1) y materia de Campus Sur (2) debe fallar limpio
     resp_cruce = client.post(
@@ -300,9 +300,9 @@ def test_qa_flujo_e2e_completo_autenticado_rbac_y_telemetria_vivo() -> None:
     client = TestClient(app)
 
     # 1. Login de los 3 roles y verificacion /auth/me
-    h_alumno = _login_bearer(client, "alumno.central@edu.uaa.mx", "AlumnoCentral123!")
-    h_prof = _login_bearer(client, "profesor.central@edu.uaa.mx", "ProfesorCentral123!")
-    h_coord = _login_bearer(client, "coordinador@edu.uaa.mx", "Coordinador123!")
+    h_alumno = _login_bearer(client, "al000001@edu.uaa.mx", "Cuenta2026!")
+    h_prof = _login_bearer(client, "dc000001@edu.uaa.mx", "Cuenta2026!")
+    h_coord = _login_bearer(client, "ad000001@edu.uaa.mx", "Cuenta2026!")
 
     me_alumno = client.get("/api/v1/auth/me", headers=h_alumno)
     assert me_alumno.status_code == 200

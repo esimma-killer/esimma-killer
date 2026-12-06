@@ -13,11 +13,9 @@ from src.api.routers.academico import (
     listar_tareas,
 )
 from src.api.schemas import CalificarEntregaRequest, TareaCreateRequest
-from src.core.config import get_settings
 from src.domain.academico import Calificacion
 from src.domain.exceptions import RecursoNoEncontradoError
 from src.main import app
-from src.security.auth import create_access_token
 from src.security.models import AuthUser
 from src.services.inscripcion_service import InscripcionService
 
@@ -150,13 +148,20 @@ def test_listar_horarios_por_campus(servicio: InscripcionService) -> None:
 
 
 def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
-    settings = get_settings()
-    token_alumno = create_access_token(settings, "1001", "estudiante", 1)
-    token_docente = create_access_token(settings, "2001", "profesor", 1)
-    headers_alumno = {"Authorization": f"Bearer {token_alumno}"}
-    headers_docente = {"Authorization": f"Bearer {token_docente}"}
-
     with TestClient(app) as client:
+        login_alumno = client.post(
+            "/api/v1/auth/login",
+            json={"correo_institucional":"al000001@edu.uaa.mx","password":"Cuenta2026!"},
+        )
+        login_docente = client.post(
+            "/api/v1/auth/login",
+            json={"correo_institucional":"administrativo.001@edu.uaa.mx","password":"Cuenta2026!"},
+        )
+        assert login_alumno.status_code == 200
+        assert login_docente.status_code == 200
+        headers_alumno = {"Authorization": f"Bearer {login_alumno.json()['access_token']}"}
+        headers_docente = {"Authorization": f"Bearer {login_docente.json()['access_token']}"}
+
         tareas = client.get("/api/v1/academico/tareas", headers=headers_alumno)
         assert tareas.status_code == 200
         assert tareas.json()[0]["id_tarea"] == "TAR-001"
@@ -208,7 +213,7 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
             headers=headers_alumno,
             json={
                 "folio": "INS-PROPIA-1",
-                "alumno_matricula": "1001",
+                "alumno_matricula": "al000001",
                 "materia_clave": "ISC-601",
                 "periodo": "2026-2",
             },

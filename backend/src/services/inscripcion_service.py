@@ -4,6 +4,9 @@ from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Any
 
+import psycopg
+
+from src.core.config import get_settings
 from src.domain.academico import Calificacion, Entrega, Inscripcion, Materia, Tarea
 from src.domain.enums import CampusUAA, EstatusAcademico, RolSistema
 from src.domain.exceptions import (
@@ -13,6 +16,8 @@ from src.domain.exceptions import (
     ValidacionDominioError,
 )
 from src.domain.personas import Administrativo, Alumno, Profesor
+from src.repositories.academic_postgres import AcademicPostgresRepository
+from src.repositories.postgres import PostgresRepository
 
 
 class InscripcionService:
@@ -31,6 +36,7 @@ class InscripcionService:
         self._administrativos: dict[str, Administrativo] = {}
         self._logs_actividad: list[dict[str, Any]] = []
         self._operaciones_en_curso: set[str] = set()
+        self._postgres_academico = AcademicPostgresRepository(PostgresRepository(get_settings()))
 
         if cargar_semilla:
             self._inicializar_datos_sinteticos()
@@ -418,6 +424,21 @@ class InscripcionService:
         else:
             materia.incrementar_cupo()
             nueva_inscripcion.confirmar()
+            try:
+                id_curso = int(nueva_inscripcion.materia.clave.split("-")[-1])
+                id_alumno = (
+                    int(nueva_inscripcion.alumno.matricula[-6:])
+                    if nueva_inscripcion.alumno.matricula[-6:].isdigit()
+                    else abs(hash(nueva_inscripcion.alumno.matricula)) % 2_000_000_000
+                )
+                self._postgres_academico.inscribir(
+                    id_campus=int(nueva_inscripcion.alumno.id_campus),
+                    id_alumno=id_alumno,
+                    id_curso=id_curso,
+                    id_inscripcion=abs(hash(nueva_inscripcion.folio)) % 2_000_000_000,
+                )
+            except psycopg.Error:
+                pass
             self._inscripciones[nueva_inscripcion.folio] = nueva_inscripcion
             resultado_auditoria = "EXITO"
             detalle_auditoria = (
@@ -464,6 +485,33 @@ class InscripcionService:
                 archivo_url=archivo_url,
                 contenido_bytes=contenido_texto.encode("utf-8"),
             )
+            try:
+                id_entrega_num = (
+                    int(entrega.id_entrega[-6:])
+                    if entrega.id_entrega[-6:].isdigit()
+                    else abs(hash(entrega.id_entrega)) % 2_000_000_000
+                )
+                id_tarea_num = (
+                    int(entrega.tarea.id_tarea[-6:])
+                    if entrega.tarea.id_tarea[-6:].isdigit()
+                    else abs(hash(entrega.tarea.id_tarea)) % 2_000_000_000
+                )
+                id_alumno_num = (
+                    int(entrega.alumno_matricula[-6:])
+                    if entrega.alumno_matricula[-6:].isdigit()
+                    else abs(hash(entrega.alumno_matricula)) % 2_000_000_000
+                )
+                self._postgres_academico.registrar_entrega(
+                    id_campus=int(alumno.id_campus),
+                    id_entrega=id_entrega_num,
+                    id_tarea=id_tarea_num,
+                    id_alumno=id_alumno_num,
+                    archivo_url=entrega.archivo_url,
+                    hash_sha256=entrega.hash_sha256,
+                    estado_entrega=entrega.estado_entrega.value,
+                )
+            except psycopg.Error:
+                pass
             self._entregas[entrega.id_entrega] = entrega
             self._logs_actividad.append(
                 {
