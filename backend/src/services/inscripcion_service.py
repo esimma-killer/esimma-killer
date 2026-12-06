@@ -76,9 +76,21 @@ class InscripcionService:
             semestre=6,
             estatus_academico=EstatusAcademico.ACTIVO,
         )
+        alumno_cuenta_csv = Alumno(
+            nombre="Alumno",
+            apellidos="Cuenta CSV",
+            curp="AUCG040101HDFRNN06",
+            email="al000001@edu.uaa.mx",
+            matricula="al000001",
+            id_campus=CampusUAA.CENTRAL,
+            carrera="Ingenieria en Sistemas Computacionales",
+            semestre=6,
+            estatus_academico=EstatusAcademico.ACTIVO,
+        )
         self._alumnos[alumno_central.matricula] = alumno_central
         self._alumnos[alumno_sur.matricula] = alumno_sur
         self._alumnos[alumno_demo.matricula] = alumno_demo
+        self._alumnos[alumno_cuenta_csv.matricula] = alumno_cuenta_csv
 
         prof_central = Profesor(
             nombre="David",
@@ -425,7 +437,12 @@ class InscripcionService:
             materia.incrementar_cupo()
             nueva_inscripcion.confirmar()
             try:
-                id_curso = int(nueva_inscripcion.materia.clave.split("-")[-1])
+                sufijo_curso = nueva_inscripcion.materia.clave.split("-")[-1]
+                id_curso = (
+                    int(sufijo_curso)
+                    if sufijo_curso.isdigit()
+                    else abs(hash(nueva_inscripcion.materia.clave)) % 2_000_000_000
+                )
                 id_alumno = (
                     int(nueva_inscripcion.alumno.matricula[-6:])
                     if nueva_inscripcion.alumno.matricula[-6:].isdigit()

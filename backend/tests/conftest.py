@@ -18,6 +18,8 @@ from src.domain import (
     RolSistema,
     Tarea,
 )
+from src.security.auth import hash_password
+from src.security.models import AuthUser
 from src.services import InscripcionService, PagoService
 
 
@@ -34,13 +36,82 @@ def _cargar_env_local() -> None:
 
 
 _cargar_env_local()
+os.environ["CORS_ORIGINS"] = (
+    "http://localhost:3000,http://localhost:8080,http://localhost:8090,"
+    "http://127.0.0.1:3000,http://127.0.0.1:8080,http://127.0.0.1:8090"
+)
 get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)
-def reset_estado_api() -> None:
-    """Reinicia el estado en memoria de las dependencias antes de cada prueba."""
+def reset_estado_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reinicia servicios y registra usuarios sintéticos aislados para las pruebas."""
     reset_services_for_testing()
+
+    password_hash = hash_password("Cuenta2026!")
+    coordinador_hash = hash_password("Coordinador123!")
+    usuarios = {
+        "al000001@edu.uaa.mx": AuthUser(
+            id_usuario="al000001",
+            correo_institucional="al000001@edu.uaa.mx",
+            password_hash=password_hash,
+            rol="estudiante",
+            activo=True,
+            id_campus=1,
+            nombre="Alumno Demo Central",
+        ),
+        "dc000001@edu.uaa.mx": AuthUser(
+            id_usuario="2001",
+            correo_institucional="dc000001@edu.uaa.mx",
+            password_hash=password_hash,
+            rol="profesor",
+            activo=True,
+            id_campus=1,
+            nombre="Profesor Demo Central",
+        ),
+        "administrativo.001@edu.uaa.mx": AuthUser(
+            id_usuario="3001",
+            correo_institucional="administrativo.001@edu.uaa.mx",
+            password_hash=password_hash,
+            rol="coordinador",
+            activo=True,
+            id_campus=None,
+            nombre="Coordinador",
+        ),
+        "ad000001@edu.uaa.mx": AuthUser(
+            id_usuario="3002",
+            correo_institucional="ad000001@edu.uaa.mx",
+            password_hash=password_hash,
+            rol="coordinador",
+            activo=True,
+            id_campus=None,
+            nombre="Coordinador",
+        ),
+        "coordinador@edu.uaa.mx": AuthUser(
+            id_usuario="3003",
+            correo_institucional="coordinador@edu.uaa.mx",
+            password_hash=coordinador_hash,
+            rol="coordinador",
+            activo=True,
+            id_campus=None,
+            nombre="Coordinador",
+        ),
+    }
+
+    from src.api.routers import auth as auth_router
+    from src.security import rbac as rbac_module
+
+    monkeypatch.setattr(auth_router, "find_auth_user", lambda correo: usuarios.get(correo.lower()))
+    monkeypatch.setattr(
+        auth_router,
+        "find_auth_user_by_id",
+        lambda user_id: next((u for u in usuarios.values() if u.id_usuario == user_id), None),
+    )
+    monkeypatch.setattr(
+        rbac_module,
+        "find_auth_user_by_id",
+        lambda user_id: next((u for u in usuarios.values() if u.id_usuario == user_id), None),
+    )
 
 
 @pytest.fixture

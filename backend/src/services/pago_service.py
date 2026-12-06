@@ -1,5 +1,6 @@
 """Servicio de procesamiento de pagos simulados con manejo try-except-else-finally."""
 
+import logging
 from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
@@ -16,6 +17,7 @@ from src.repositories.academic_postgres import AcademicPostgresRepository
 from src.repositories.postgres import PostgresRepository
 
 MONTO_MAXIMO_SIMULADO: float = 50000.0
+logger = logging.getLogger(__name__)
 
 
 class PagoService:
@@ -159,8 +161,12 @@ class PagoService:
                     monto=nuevo_pago.monto,
                     aprobado=True,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Pago simulado no persistido en PostgreSQL: folio=%s error=%s",
+                    nuevo_pago.folio,
+                    exc,
+                )
             self._pagos[nuevo_pago.folio] = nuevo_pago
             resultado_auditoria = "EXITO"
             detalle_auditoria = f"Pago {nuevo_pago.folio} aprobado por ${nuevo_pago.monto:.2f} MXN."
