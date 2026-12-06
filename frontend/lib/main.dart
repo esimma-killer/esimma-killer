@@ -199,7 +199,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
       }
       if (sesionGuardada != null && !sesionGuardada.estaExpirada(_reloj())) {
         _sesion = sesionGuardada;
-        _esProfesor = sesionGuardada.rolBackend != 'estudiante';
+        _esProfesor = sesionGuardada.rolBackend == 'profesor';
         _mensajeSesionExpirada = null;
       } else if (_authRepository.ultimaSesionExpiro ||
           (sesionGuardada != null && sesionGuardada.estaExpirada(_reloj()))) {
@@ -484,7 +484,7 @@ class _EsimmaAppState extends State<EsimmaApp> with WidgetsBindingObserver {
   void _manejarLoginExitoso(UsuarioSesion sesion) {
     setState(() {
       _sesion = sesion;
-      _esProfesor = sesion.rolBackend != 'estudiante';
+      _esProfesor = sesion.rolBackend == 'profesor';
       _moduloActivo = null;
       _mensajeSesionExpirada = null;
       _vistaActual = 'Inicio';

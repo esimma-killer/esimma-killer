@@ -181,7 +181,7 @@ class _LandingPageScreenState extends State<LandingPageScreen> {
       return _perfilesDisponibles.first;
     }
 
-    final bool buscaDocente = auth.rolBackend != 'estudiante';
+    final bool buscaDocente = auth.rolBackend == 'profesor';
     final SesionUsuarioUaa baseDocente = _perfilesDisponibles.firstWhere(
       (SesionUsuarioUaa perfil) => perfil.esProfesor == buscaDocente,
       orElse: () => _perfilesDisponibles.first,

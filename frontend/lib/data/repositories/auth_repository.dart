@@ -20,6 +20,7 @@ bool esCorreoInstitucionalAprobado(String valor) {
     'alumno.central',
     'profesor.central',
     'coordinador',
+    'administrativo',
   }.contains(local);
 
   return alumno || docente || personal || casosDemo;

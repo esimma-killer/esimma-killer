@@ -233,7 +233,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         iconoActivo: Icons.school,
         etiqueta: 'Kardex',
       ),
-      if (widget.sesion.rolBackend == 'coordinador')
+      if (widget.sesion.rolBackend == 'administrativo' ||
+          widget.sesion.rolBackend == 'coordinador')
         const _DestinoMenu(
           seccion: DashboardSection.analitica,
           icono: Icons.insights_outlined,
@@ -1524,7 +1525,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                   label: 'Kardex',
                   itemKey: const Key('nav-kardex'),
                 ),
-                if (widget.sesion.rolBackend == 'coordinador')
+                if (widget.sesion.rolBackend == 'administrativo' ||
+                    widget.sesion.rolBackend == 'coordinador')
                   buildNavItem(
                     section: DashboardSection.analitica,
                     icon: Icons.insights_outlined,
@@ -3040,17 +3042,31 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // Vista 3: modulo de tareas del alumno o del docente segun el rol
+  // Vista 3: modulo de tareas segun el rol
   Widget _buildTareasSection(BuildContext context) {
-    final Widget contenido = widget.sesion.rolBackend == 'estudiante'
-        ? TareasAlumnoView(sesion: widget.sesion, repository: _tareasRepository)
-        : TareasDocenteView(
-            sesion: widget.sesion,
-            repository: _tareasRepository,
-            seccionInicial: widget.abrirRevisarEntregas
-                ? SeccionDocenteTareas.revisar
-                : SeccionDocenteTareas.publicar,
-          );
+    final Widget contenido;
+    if (widget.sesion.rolBackend == 'estudiante') {
+      contenido = TareasAlumnoView(
+        sesion: widget.sesion,
+        repository: _tareasRepository,
+      );
+    } else if (widget.sesion.rolBackend == 'profesor') {
+      contenido = TareasDocenteView(
+        sesion: widget.sesion,
+        repository: _tareasRepository,
+        seccionInicial: widget.abrirRevisarEntregas
+            ? SeccionDocenteTareas.revisar
+            : SeccionDocenteTareas.publicar,
+      );
+    } else {
+      contenido = const EmptyStateCard(
+        key: Key('dashboard-tareas-administrativo'),
+        icon: Icons.admin_panel_settings_outlined,
+        titulo: 'Gestion administrativa',
+        descripcion:
+            'Esta cuenta administra servicios escolares y consulta periodos. No usa el panel de tareas docente.',
+      );
+    }
 
     return KeyedSubtree(
       key: const Key('dashboard-tareas-section'),

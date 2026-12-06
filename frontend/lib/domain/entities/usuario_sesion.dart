@@ -90,6 +90,7 @@ class UsuarioSesion {
       case 'profesor':
         return 'Docente';
       case 'coordinador':
+      case 'administrativo':
         return 'Administrativo';
       default:
         return 'Usuario';
