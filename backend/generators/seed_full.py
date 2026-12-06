@@ -121,7 +121,7 @@ def seed_campus(
                 professor_public_rows,
             )
             cur.executemany(
-                "INSERT INTO profesores_sensible(id_campus,id_profesor,rfc_cifrado,curp_cifrada,salario_base,cuenta_bancaria,direccion_particular) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(id_campus,id_profesor) DO NOTHING",
+                "INSERT INTO datos_sensibles.profesores_sensible(id_campus,id_profesor,rfc_cifrado,curp_cifrada,salario_base,cuenta_bancaria,direccion_particular) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(id_campus,id_profesor) DO NOTHING",
                 professor_sensitive_rows,
             )
 
@@ -327,6 +327,8 @@ def main() -> None:
     parser.add_argument(
         "--cuentas-output", type=str, default="/home/deriker/Documents/esimma-cuentas.csv"
     )
+    parser.add_argument("--central-dsn", type=str, default=None)
+    parser.add_argument("--sur-dsn", type=str, default=None)
     args = parser.parse_args()
 
     env = load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -358,14 +360,17 @@ def main() -> None:
     )
 
     print(f"Credenciales temporales exportadas a: {cuentas_output}", flush=True)
+    central_dsn = args.central_dsn or env["SHARD_CENTRAL_DSN"]
+    sur_dsn = args.sur_dsn or env["SHARD_SUR_DSN"]
+
     print(
         "Central:",
-        seed_campus(env["SHARD_CENTRAL_DSN"], 1, dataset, password_hash, args.coordinadores),
+        seed_campus(central_dsn, 1, dataset, password_hash, args.coordinadores),
         flush=True,
     )
     print(
         "Sur:",
-        seed_campus(env["SHARD_SUR_DSN"], 2, dataset, password_hash, args.coordinadores),
+        seed_campus(sur_dsn, 2, dataset, password_hash, args.coordinadores),
         flush=True,
     )
 
