@@ -38,7 +38,6 @@ def seed_campus(
     password_hash: str,
     coordinadores: int,
 ) -> dict[str, int]:
-    name = "Central" if campus_id == 1 else "Sur"
     counts: dict[str, int] = {}
 
     with psycopg.connect(dsn, connect_timeout=20) as conn:

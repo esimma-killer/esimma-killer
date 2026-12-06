@@ -1,10 +1,12 @@
 """Fixtures compartidas de Pytest para instancias sinteticas del dominio y servicios."""
 
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from src.api.dependencies import reset_services_for_testing
+from src.core.config import get_settings
 from src.domain import (
     Administrativo,
     Alumno,
@@ -28,15 +30,10 @@ def _cargar_env_local() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        import os
-
         os.environ[key.strip()] = value.strip().strip('"')
 
 
 _cargar_env_local()
-
-from src.core.config import get_settings
-
 get_settings.cache_clear()
 
 
