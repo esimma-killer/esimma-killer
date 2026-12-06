@@ -13,28 +13,39 @@ def _buscar_en_shard(
 ) -> dict | None:
     with psycopg.connect(dsn, connect_timeout=5) as connection:
         if correo is not None:
-            filtro = "u.correo_institucional=%s"
-            parametro: object = correo.strip().lower()
+            row = connection.execute(
+                """
+                SELECT u.id_usuario, u.correo_institucional, u.password_hash,
+                       u.rol, u.activo,
+                       COALESCE(a.id_campus, p.id_campus) AS id_campus,
+                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre
+                FROM usuarios u
+                LEFT JOIN alumnos a ON a.id_usuario=u.id_usuario
+                LEFT JOIN profesores_publico p ON p.id_usuario=u.id_usuario
+                WHERE u.correo_institucional=%s
+                LIMIT 1
+                """,
+                (correo.strip().lower(),),
+            ).fetchone()
         elif user_id is not None:
-            filtro = "u.id_usuario::text=%s OR CAST(a.matricula AS TEXT)=%s"
-            parametro = (str(user_id).strip(), str(user_id).strip())
+            user_value = str(user_id).strip()
+            row = connection.execute(
+                """
+                SELECT u.id_usuario, u.correo_institucional, u.password_hash,
+                       u.rol, u.activo,
+                       COALESCE(a.id_campus, p.id_campus) AS id_campus,
+                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre
+                FROM usuarios u
+                LEFT JOIN alumnos a ON a.id_usuario=u.id_usuario
+                LEFT JOIN profesores_publico p ON p.id_usuario=u.id_usuario
+                WHERE u.id_usuario::text=%s
+                   OR a.matricula=%s
+                LIMIT 1
+                """,
+                (user_value, user_value),
+            ).fetchone()
         else:
             return None
-
-        row = connection.execute(
-            f"""
-            SELECT u.id_usuario, u.correo_institucional, u.password_hash,
-                   u.rol, u.activo,
-                   COALESCE(a.id_campus, p.id_campus) AS id_campus,
-                   COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre
-            FROM usuarios u
-            LEFT JOIN alumnos a ON a.id_usuario=u.id_usuario
-            LEFT JOIN profesores_publico p ON p.id_usuario=u.id_usuario
-            WHERE {filtro}
-            LIMIT 1
-            """,
-            parametro if isinstance(parametro, tuple) else (parametro,),
-        ).fetchone()
 
         if row is None:
             return None

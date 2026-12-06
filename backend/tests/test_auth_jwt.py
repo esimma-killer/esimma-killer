@@ -132,6 +132,7 @@ def auth_client(
         rol="coordinador",
         activo=True,
         id_campus=None,
+        nombre="Coordinador",
     )
     profesor = AuthUser(
         id_usuario="2001",
@@ -140,6 +141,7 @@ def auth_client(
         rol="profesor",
         activo=True,
         id_campus=1,
+        nombre="Profesor Central",
     )
     usuarios = {
         alumno.id_usuario: alumno,
@@ -199,6 +201,34 @@ def test_login_emite_tokens_y_perfil_me_requiere_token(
 
     sin_token = client.get("/api/v1/auth/me")
     assert sin_token.status_code == 401
+
+
+def test_perfil_me_profesor_y_coordinador(
+    auth_client: tuple[TestClient, Settings, dict[str, AuthUser]],
+) -> None:
+    client, _settings, usuarios = auth_client
+
+    profesor = usuarios["2001"]
+    profesor_token = create_access_token(
+        _settings, profesor.id_usuario, profesor.rol, profesor.id_campus
+    )
+    profesor_perfil = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {profesor_token}"},
+    )
+    assert profesor_perfil.status_code == 200
+    assert profesor_perfil.json()["nombre"] == "Profesor Central"
+    assert profesor_perfil.json()["id_campus"] == 1
+
+    coordinador = usuarios["3001"]
+    coordinador_token = create_access_token(_settings, coordinador.id_usuario, coordinador.rol)
+    coordinador_perfil = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {coordinador_token}"},
+    )
+    assert coordinador_perfil.status_code == 200
+    assert coordinador_perfil.json()["nombre"] == "Coordinador"
+    assert coordinador_perfil.json()["id_campus"] is None
 
 
 def test_login_rechaza_credenciales_invalidas_con_401(
