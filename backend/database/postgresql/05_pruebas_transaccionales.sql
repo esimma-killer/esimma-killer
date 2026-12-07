@@ -53,7 +53,7 @@ BEGIN
     SET cupo_maximo = (v_inscripciones + 1)::SMALLINT
     WHERE id_campus = 1 AND id_curso = 1;
 
-    CALL public.registrar_inscripcion(1, 989001, 989001, 1);
+    CALL public.registrar_inscripcion(1::SMALLINT, 989001::BIGINT, 989001::BIGINT, 1::BIGINT);
 
     IF NOT EXISTS (
         SELECT 1 FROM public.inscripciones
@@ -73,7 +73,7 @@ BEGIN
     WHERE id_campus = 1 AND id_curso = 1;
 
     BEGIN
-        CALL public.registrar_inscripcion(1, 989002, 989001, 1);
+        CALL public.registrar_inscripcion(1::SMALLINT, 989002::BIGINT, 989001::BIGINT, 1::BIGINT);
         RAISE EXCEPTION 'La prueba esperaba que el curso rechazara el cupo lleno.';
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_resultado = MESSAGE_TEXT;
@@ -92,7 +92,7 @@ BEGIN
     -- La fila PENDIENTE insertada internamente debe desaparecer al cancelar.
     BEGIN
         CALL public.registrar_pago(
-            989001, 1001, 1, 'Prueba sintetica Issue 24', 100.00, FALSE
+            989001::BIGINT, 1001::BIGINT, 1::SMALLINT, 'Prueba sintetica Issue 24', 100.00, FALSE
         );
         RAISE EXCEPTION 'La prueba esperaba que el pago se cancelara.';
     EXCEPTION WHEN OTHERS THEN
@@ -110,7 +110,7 @@ BEGIN
     END IF;
 
     CALL public.registrar_pago(
-        989002, 1001, 1, 'Pago sintetico aprobado Issue 24', 100.00, TRUE
+        989002::BIGINT, 1001::BIGINT, 1::SMALLINT, 'Pago sintetico aprobado Issue 24', 100.00, TRUE
     );
 
     IF NOT EXISTS (

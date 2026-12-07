@@ -336,9 +336,9 @@ def main() -> None:
         for index in range(1, args.alumnos + 1):
             campus = 1 if index % 2 == 1 else 2
             writer.writerow([f"al{index:06d}@edu.uaa.mx", "Cuenta2026!", "estudiante", campus])
-        writer.writerow(["administrativo@edu.uaa.mx", "Administrativo123!", "administrativo", "global"])
+        writer.writerow(["coordinador@edu.uaa.mx", "Coordinador123!", "coordinador", "global"])
         for index in range(1, args.coordinadores + 1):
-            writer.writerow([f"ad{index:06d}@edu.uaa.mx", "Cuenta2026!", "administrativo", "global"])
+            writer.writerow([f"ad{index:06d}@edu.uaa.mx", "Cuenta2026!", "coordinador", "global"])
     try:
         cuentas_output.chmod(0o600)
     except OSError:

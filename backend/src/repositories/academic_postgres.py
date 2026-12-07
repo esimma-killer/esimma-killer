@@ -12,6 +12,98 @@ class AcademicPostgresRepository:
     def __init__(self, postgres: PostgresRepository) -> None:
         self._postgres = postgres
 
+    def registrar_materia(
+        self,
+        *,
+        clave_materia: str,
+        nombre_materia: str,
+        departamento: str,
+        id_campus: int,
+        cupo_maximo: int,
+        periodo_semestral: str,
+    ) -> dict[str, Any]:
+        """Inserta una materia dentro de una transaccion por campus."""
+        sql = """
+            INSERT INTO materias (clave_materia, nombre_materia, departamento)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (clave_materia) DO UPDATE
+            SET nombre_materia = EXCLUDED.nombre_materia,
+                departamento = EXCLUDED.departamento
+        """
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(sql, (clave_materia, nombre_materia, departamento))
+        return {
+            "clave_materia": clave_materia,
+            "nombre_materia": nombre_materia,
+            "departamento": departamento,
+            "id_campus": id_campus,
+            "cupo_maximo": cupo_maximo,
+            "periodo_semestral": periodo_semestral,
+        }
+
+    def registrar_tarea(
+        self,
+        *,
+        id_campus: int,
+        id_tarea: int,
+        id_curso: int,
+        titulo: str,
+        descripcion: str,
+        fecha_limite: datetime,
+        ponderacion: float,
+    ) -> dict[str, Any]:
+        """Inserta una tarea dentro de una transaccion por campus."""
+        sql = """
+            INSERT INTO tareas
+                (id_campus, id_tarea, id_curso, titulo, descripcion, fecha_limite, ponderacion)
+            VALUES
+                (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (id_campus, id_tarea) DO UPDATE
+            SET titulo = EXCLUDED.titulo,
+                descripcion = EXCLUDED.descripcion,
+                fecha_limite = EXCLUDED.fecha_limite,
+                ponderacion = EXCLUDED.ponderacion
+        """
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(
+                sql,
+                (id_campus, id_tarea, id_curso, titulo, descripcion, fecha_limite, ponderacion),
+            )
+        return {
+            "id_campus": id_campus,
+            "id_tarea": id_tarea,
+            "id_curso": id_curso,
+            "titulo": titulo,
+        }
+
+    def obtener_id_curso(self, *, id_campus: int, clave_materia: str) -> int:
+        """Obtiene el id_curso persistido correspondiente a la clave y campus."""
+        sql = "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1"
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(sql, (id_campus, clave_materia))
+            row = cursor.fetchone()
+        if row is None:
+            raise ValueError("No existe un curso persistido para la materia y campus indicados.")
+        return int(row[0])
+
+    def registrar_calificacion_entrega(
+        self,
+        *,
+        id_campus: int,
+        id_entrega: int,
+        calificacion: float,
+        retroalimentacion: str,
+    ) -> None:
+        """Actualiza una calificacion y retroalimentacion persistidas en PostgreSQL."""
+        sql = """
+            UPDATE entregas
+            SET calificacion=%s,
+                retroalimentacion=%s
+            WHERE id_campus=%s AND id_entrega=%s
+        """
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(sql, (calificacion, retroalimentacion, id_campus, id_entrega))
+
     def inscribir(
         self,
         *,

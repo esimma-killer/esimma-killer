@@ -94,14 +94,14 @@ def seed_campus(
         for index in range(1, coordinador_public_count + 1):
             user_id = 300000 + (campus_id * 1000) + index
             correo = f"ad{index:06d}@edu.uaa.mx"
-            coordinador_rows.append((user_id, correo, password_hash, "administrativo", True))
+            coordinador_rows.append((user_id, correo, password_hash, "coordinador", True))
 
         all_user_rows = [
             (
                 100000 + (campus_id * 1000) + 3001,
-                "administrativo@edu.uaa.mx",
+                "coordinador@edu.uaa.mx",
                 password_hash,
-                "administrativo",
+                "coordinador",
                 True,
             )
         ]
@@ -344,9 +344,9 @@ def main() -> None:
             writer.writerow([f"dc{i:06d}@edu.uaa.mx", password, "profesor", 1 if i % 2 else 2])
         for i in range(1, args.alumnos + 1):
             writer.writerow([f"al{i:06d}@edu.uaa.mx", password, "estudiante", 1 if i % 2 else 2])
-        writer.writerow(["administrativo@edu.uaa.mx", "Administrativo123!", "administrativo", "global"])
+        writer.writerow(["coordinador@edu.uaa.mx", "Coordinador123!", "coordinador", "global"])
         for i in range(1, args.coordinadores + 1):
-            writer.writerow([f"ad{i:06d}@edu.uaa.mx", password, "administrativo", "global"])
+            writer.writerow([f"ad{i:06d}@edu.uaa.mx", password, "coordinador", "global"])
     cuentas_output.chmod(0o600)
 
     generator = SyntheticDataGenerator(seed=42)

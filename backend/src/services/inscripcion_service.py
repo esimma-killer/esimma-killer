@@ -264,6 +264,14 @@ class InscripcionService:
                     mensaje=f"La materia con clave '{materia.clave}' ya existe.",
                     campo="clave",
                 )
+            self._postgres_academico.registrar_materia(
+                clave_materia=materia.clave,
+                nombre_materia=materia.nombre,
+                departamento="Sistemas de Informacion",
+                id_campus=int(materia.id_campus),
+                cupo_maximo=materia.cupo_maximo,
+                periodo_semestral=materia.periodo_semestral,
+            )
             self._materias[materia.clave] = materia
             return materia
 
@@ -654,6 +662,25 @@ class InscripcionService:
                 ponderacion=ponderacion,
                 descripcion=descripcion,
             )
+            sufijo_tarea = identificador.split("-")[-1]
+            id_tarea_num = (
+                int(sufijo_tarea)
+                if sufijo_tarea.isdigit()
+                else abs(hash(identificador)) % 2_000_000_000
+            )
+            id_curso_num = self._postgres_academico.obtener_id_curso(
+                id_campus=int(materia.id_campus),
+                clave_materia=materia.clave,
+            )
+            self._postgres_academico.registrar_tarea(
+                id_campus=int(materia.id_campus),
+                id_tarea=id_tarea_num,
+                id_curso=id_curso_num,
+                titulo=tarea.titulo,
+                descripcion=tarea.descripcion,
+                fecha_limite=tarea.fecha_limite,
+                ponderacion=tarea.ponderacion,
+            )
             self._tareas = {tarea.id_tarea: tarea, **self._tareas}
             self._logs_actividad.append(
                 {
@@ -708,6 +735,23 @@ class InscripcionService:
                     mensaje="La calificacion debe estar entre 0.0 y 10.0.",
                     campo="calificacion",
                 )
+            sufijo_entrega = clave.split("-")[-1]
+            id_entrega_num = (
+                int(sufijo_entrega)
+                if sufijo_entrega.isdigit()
+                else abs(hash(clave)) % 2_000_000_000
+            )
+            id_campus_entrega = int(
+                self._materias[entrega.tarea.materia_clave].id_campus
+                if entrega.tarea.materia_clave in self._materias
+                else 1
+            )
+            self._postgres_academico.registrar_calificacion_entrega(
+                id_campus=id_campus_entrega,
+                id_entrega=id_entrega_num,
+                calificacion=float(calificacion),
+                retroalimentacion=retroalimentacion.strip(),
+            )
             self._calificaciones_entrega[clave] = {
                 "calificacion": round(float(calificacion), 2),
                 "retroalimentacion": retroalimentacion.strip(),

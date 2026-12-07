@@ -47,10 +47,10 @@ class MockAuthRepository implements AuthRepository {
       idCampus: 1,
       nombre: 'David Montoya',
     ),
-    'administrativo@edu.uaa.mx': _UsuarioDemo(
-      correo: 'administrativo@edu.uaa.mx',
-      password: 'Administrativo123!',
-      rolBackend: 'administrativo',
+    'coordinador@edu.uaa.mx': _UsuarioDemo(
+      correo: 'coordinador@edu.uaa.mx',
+      password: 'Coordinador123!',
+      rolBackend: 'coordinador',
       idCampus: null,
       nombre: 'Francisco Javier Sanchez',
     ),
