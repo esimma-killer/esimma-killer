@@ -1,0 +1,832 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-8.4.2, pluggy-1.7.0
+rootdir: /home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend
+configfile: pyproject.toml
+testpaths: tests
+plugins: cov-6.3.0, platformdirs-4.14.9, anyio-4.16.0
+collected 108 items
+
+tests/test_api_endpoints.py .......                                      [  6%]
+tests/test_auth_jwt.py .......................                           [ 27%]
+tests/test_devops_tls_topology.py F....                                  [ 32%]
+tests/test_domain_poo.py ............                                    [ 43%]
+tests/test_matplotlib_reports.py ....                                    [ 47%]
+tests/test_mongo_aggregations.py ....                                    [ 50%]
+tests/test_mongo_schemas.py .....                                        [ 55%]
+tests/test_pandas_analytics.py ....                                      [ 59%]
+tests/test_postgres_repositories.py .......                              [ 65%]
+tests/test_postgres_repositories_integration.py ss                       [ 67%]
+tests/test_qa_e2e_resilience_issue_32.py .....                           [ 72%]
+tests/test_rate_limit.py .                                               [ 73%]
+tests/test_services_exceptions.py ......                                 [ 78%]
+tests/test_sharding_postgres_integration.py s                            [ 79%]
+tests/test_sharding_router.py ............                               [ 90%]
+tests/test_synthetic_generator.py ....                                   [ 94%]
+tests/test_tareas_horarios_api.py .F...F                                 [100%]
+
+=================================== FAILURES ===================================
+___________ test_auditoria_completa_infraestructura_distribuida_tls ____________
+
+    def test_auditoria_completa_infraestructura_distribuida_tls() -> None:
+        """Verifica que todos los controles de Issue #31 y EPIC #5 cumplan la politica CIA."""
+        validador = DistributedTopologyValidator()
+>       reporte = validador.ejecutar_auditoria_completa()
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_devops_tls_topology.py:19: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/core/devops_topology.py:207: in ejecutar_auditoria_completa
+    compose = self.auditar_docker_compose_distribuido()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <src.core.devops_topology.DistributedTopologyValidator object at 0x7f2fbbaef620>
+
+    def auditar_docker_compose_distribuido(self) -> dict[str, Any]:
+        """Verifica por bloque aislamiento de redes, SSL/TLS en PG+Mongo y healthchecks."""
+        contenido = self._leer_archivo_requerido("docker-compose.distributed.yml")
+        servicios = self._extraer_bloques_yaml(contenido, "services")
+        redes = self._extraer_bloques_yaml(contenido, "networks")
+    
+        servicios_con_healthcheck = [
+            srv
+            for srv in SERVICIOS_DISTRIBUIDOS_REQUERIDOS
+            if srv in servicios and "healthcheck:" in servicios[srv]
+        ]
+        servicios_con_restart = [
+            srv
+            for srv in SERVICIOS_DISTRIBUIDOS_REQUERIDOS
+            if srv in servicios and "restart: unless-stopped" in servicios[srv]
+        ]
+        redes_aisladas = [
+            red
+            for red in REDES_INTERNAS_AISLADAS
+            if red in redes and "internal: true" in redes[red]
+        ]
+    
+        if len(servicios_con_healthcheck) < len(SERVICIOS_DISTRIBUIDOS_REQUERIDOS):
+>           raise ValidacionDominioError(
+                mensaje="Todos los contenedores distribuidos deben declarar un healthcheck.",
+                campo="healthcheck",
+            )
+E           src.domain.exceptions.ValidacionDominioError: Todos los contenedores distribuidos deben declarar un healthcheck.
+
+src/core/devops_topology.py:155: ValidacionDominioError
+__________________ test_publicar_entregar_y_calificar_entrega __________________
+
+servicio = <src.services.inscripcion_service.InscripcionService object at 0x7f2fbb0a5c10>
+
+    def test_publicar_entregar_y_calificar_entrega(
+        servicio: InscripcionService,
+    ) -> None:
+        futura = datetime.now(UTC) + timedelta(days=3)
+>       creada = crear_tarea(
+            TareaCreateRequest(
+                materia_clave="ISC-601",
+                titulo="Practica de transacciones",
+                descripcion="Documenta el commit y rollback.",
+                fecha_limite=futura,
+                ponderacion=15,
+            ),
+            servicio,
+            _docente(),
+        )
+
+tests/test_tareas_horarios_api.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/api/routers/academico.py:261: in crear_tarea
+    return service.crear_tarea(
+src/services/inscripcion_service.py:671: in crear_tarea
+    id_curso_num = self._postgres_academico.obtener_id_curso(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <src.repositories.academic_postgres.AcademicPostgresRepository object at 0x7f2f9ff7ff70>
+
+    def obtener_id_curso(self, *, id_campus: int, clave_materia: str) -> int:
+        """Obtiene el id_curso persistido correspondiente a la clave y campus."""
+        sql = "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1"
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(sql, (id_campus, clave_materia))
+            row = cursor.fetchone()
+        if row is None:
+>           raise ValueError("No existe un curso persistido para la materia y campus indicados.")
+E           ValueError: No existe un curso persistido para la materia y campus indicados.
+
+src/repositories/academic_postgres.py:86: ValueError
+________________ test_endpoints_reales_respetan_rbac_y_contrato ________________
+  + Exception Group Traceback (most recent call last):
+  |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_utils.py", line 104, in create_collapsing_task_group
+  |     async with anyio.create_task_group() as tg:
+  |                ~~~~~~~~~~~~~~~~~~~~~~~^^
+  |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 871, in __aexit__
+  |     raise BaseExceptionGroup(
+  |         "unhandled errors in a TaskGroup", self._exceptions
+  |     ) from None
+  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Traceback (most recent call last):
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 344, in from_call
+    |     result: TResult | None = func()
+    |                              ~~~~^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 246, in <lambda>
+    |     lambda: runtest_hook(item=item, **kwds), when=when, reraise=reraise
+    |             ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    |     return self._hookexec(
+    |            ~~~~~~~~~~~~~~^
+    |         self.name, self._hookimpls.copy(), call_kwargs, firstresult
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    |     return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+    |            ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 195, in _multicall
+    |     raise exception
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 167, in _multicall
+    |     teardown.throw(exception)
+    |     ~~~~~~~~~~~~~~^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/logging.py", line 850, in pytest_runtest_call
+    |     yield
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 167, in _multicall
+    |     teardown.throw(exception)
+    |     ~~~~~~~~~~~~~~^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 64, in run_old_style_hookwrapper
+    |     return result.get_result()
+    |            ~~~~~~~~~~~~~~~~~^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_result.py", line 103, in get_result
+    |     raise exc.with_traceback(tb)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 49, in run_old_style_hookwrapper
+    |     res = yield
+    |           ^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 167, in _multicall
+    |     teardown.throw(exception)
+    |     ~~~~~~~~~~~~~~^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/capture.py", line 900, in pytest_runtest_call
+    |     return (yield)
+    |             ^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 167, in _multicall
+    |     teardown.throw(exception)
+    |     ~~~~~~~~~~~~~~^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/skipping.py", line 263, in pytest_runtest_call
+    |     return (yield)
+    |             ^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    |     res = hook_impl.function(*args)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/runner.py", line 178, in pytest_runtest_call
+    |     item.runtest()
+    |     ~~~~~~~~~~~~^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/python.py", line 1671, in runtest
+    |     self.ihook.pytest_pyfunc_call(pyfuncitem=self)
+    |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_caller.py", line 197, in __call__
+    |     return self._hookexec(
+    |            ~~~~~~~~~~~~~~^
+    |         self.name, self._hookimpls.copy(), call_kwargs, firstresult
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    |     return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+    |            ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 195, in _multicall
+    |     raise exception
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/pluggy/_execution.py", line 147, in _multicall
+    |     res = hook_impl.function(*args)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/_pytest/python.py", line 157, in pytest_pyfunc_call
+    |     result = testfunction(**testargs)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/tests/test_tareas_horarios_api.py", line 184, in test_endpoints_reales_respetan_rbac_y_contrato
+    |     creada = client.post(
+    |         "/api/v1/academico/tareas",
+    |     ...<7 lines>...
+    |         },
+    |     )
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 1144, in post
+    |     return self.request(
+    |            ~~~~~~~~~~~~^
+    |         "POST",
+    |         ^^^^^^^
+    |     ...<11 lines>...
+    |         extensions=extensions,
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 518, in request
+    |     return super().request(
+    |            ~~~~~~~~~~~~~~~^
+    |         method,
+    |         ^^^^^^^
+    |     ...<11 lines>...
+    |         extensions=extensions,
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 825, in request
+    |     return self.send(request, auth=auth, follow_redirects=follow_redirects)
+    |            ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 928, in send
+    |     raise exc
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 922, in send
+    |     response.read()
+    |     ~~~~~~~~~~~~~^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 881, in read
+    |     self._content = b"".join(self.iter_bytes())
+    |                     ~~~~~~~~^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 897, in iter_bytes
+    |     for raw_bytes in self.iter_raw():
+    |                      ~~~~~~~~~~~~~^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 951, in iter_raw
+    |     for raw_stream_bytes in self.stream:
+    |                             ^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 153, in __iter__
+    |     for chunk in self._stream:
+    |                  ^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 384, in iter_body
+    |     exit_stack.close()
+    |     ~~~~~~~~~~~~~~~~^^
+    |   File "/usr/lib/python3.13/contextlib.py", line 627, in close
+    |     self.__exit__(None, None, None)
+    |     ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+    |   File "/usr/lib/python3.13/contextlib.py", line 619, in __exit__
+    |     raise exc
+    |   File "/usr/lib/python3.13/contextlib.py", line 604, in __exit__
+    |     if cb(*exc_details):
+    |        ~~^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 399, in close_app
+    |     raise exception
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/from_thread.py", line 272, in _call_func
+    |     retval = await retval_or_awaitable
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 366, in run_app
+    |     await self.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/applications.py", line 1224, in __call__
+    |     await super().__call__(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/applications.py", line 96, in __call__
+    |     await self.middleware_stack(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    |     raise exc
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    |     await self.app(scope, receive, _send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    |     await self.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    |     await self.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 203, in __call__
+    |     response = await self.dispatch_func(request, call_next)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/main.py", line 107, in telemetria_mongo_middleware
+    |     response = await call_next(request)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 179, in call_next
+    |     raise app_exc from app_exc.__cause__ or app_exc.__context__
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 149, in coro
+    |     await self.app(scope, receive_or_disconnect, send_no_error)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/cors.py", line 91, in __call__
+    |     await self.simple_response(scope, receive, send, request_headers=headers)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/cors.py", line 149, in simple_response
+    |     await self.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 203, in __call__
+    |     response = await self.dispatch_func(request, call_next)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/core/sharding.py", line 159, in dispatch
+    |     return await call_next(request)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 179, in call_next
+    |     raise app_exc from app_exc.__cause__ or app_exc.__context__
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 149, in coro
+    |     await self.app(scope, receive_or_disconnect, send_no_error)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    |     await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    |     raise exc
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    |     await app(scope, receive, sender)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    |     await self.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/routing.py", line 683, in __call__
+    |     await self.middleware_stack(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 2930, in app
+    |     await route.handle(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1917, in handle
+    |     await self.original_router.handle(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 3016, in handle
+    |     await included_router._handle_selected(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1946, in _handle_selected
+    |     await original_route.handle(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1374, in handle
+    |     await effective_context.app(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 176, in app
+    |     await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    |     raise exc
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    |     await app(scope, receive, sender)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 162, in app
+    |     response = await f(request)
+    |                ^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 763, in app
+    |     raw_response = await run_endpoint_function(
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     ...<3 lines>...
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 384, in run_endpoint_function
+    |     return await run_in_threadpool(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^
+    |         _run_sync_endpoint, function=dependant.call, arguments=values
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    |     return await anyio.to_thread.run_sync(func)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    |     return await get_async_backend().run_sync_in_worker_thread(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    |     return await future
+    |            ^^^^^^^^^^^^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    |     result = context.run(func, *args)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    |     return function(**arguments)
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/api/routers/academico.py", line 261, in crear_tarea
+    |     return service.crear_tarea(
+    |            ~~~~~~~~~~~~~~~~~~~^
+    |         materia_clave=payload.materia_clave,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     ...<4 lines>...
+    |         id_tarea=payload.id_tarea,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     )
+    |     ^
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/services/inscripcion_service.py", line 671, in crear_tarea
+    |     id_curso_num = self._postgres_academico.obtener_id_curso(
+    |         id_campus=int(materia.id_campus),
+    |         clave_materia=materia.clave,
+    |     )
+    |   File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/repositories/academic_postgres.py", line 86, in obtener_id_curso
+    |     raise ValueError("No existe un curso persistido para la materia y campus indicados.")
+    | ValueError: No existe un curso persistido para la materia y campus indicados.
+    +------------------------------------
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/tests/test_tareas_horarios_api.py", line 184, in test_endpoints_reales_respetan_rbac_y_contrato
+    creada = client.post(
+        "/api/v1/academico/tareas",
+    ...<7 lines>...
+        },
+    )
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 1144, in post
+    return self.request(
+           ~~~~~~~~~~~~^
+        "POST",
+        ^^^^^^^
+    ...<11 lines>...
+        extensions=extensions,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 518, in request
+    return super().request(
+           ~~~~~~~~~~~~~~~^
+        method,
+        ^^^^^^^
+    ...<11 lines>...
+        extensions=extensions,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 825, in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 928, in send
+    raise exc
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 922, in send
+    response.read()
+    ~~~~~~~~~~~~~^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 881, in read
+    self._content = b"".join(self.iter_bytes())
+                    ~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 897, in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ~~~~~~~~~~~~~^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_models.py", line 951, in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/httpx/_client.py", line 153, in __iter__
+    for chunk in self._stream:
+                 ^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 384, in iter_body
+    exit_stack.close()
+    ~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.13/contextlib.py", line 627, in close
+    self.__exit__(None, None, None)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/contextlib.py", line 619, in __exit__
+    raise exc
+  File "/usr/lib/python3.13/contextlib.py", line 604, in __exit__
+    if cb(*exc_details):
+       ~~^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 399, in close_app
+    raise exception
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/from_thread.py", line 272, in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/testclient.py", line 366, in run_app
+    await self.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/applications.py", line 1224, in __call__
+    await super().__call__(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/main.py", line 107, in telemetria_mongo_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/cors.py", line 91, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/cors.py", line 149, in simple_response
+    await self.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/core/sharding.py", line 159, in dispatch
+    return await call_next(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 2930, in app
+    await route.handle(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1917, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 3016, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1946, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 1374, in handle
+    await effective_context.app(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 176, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 162, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 763, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/routing.py", line 384, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/api/routers/academico.py", line 261, in crear_tarea
+    return service.crear_tarea(
+           ~~~~~~~~~~~~~~~~~~~^
+        materia_clave=payload.materia_clave,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<4 lines>...
+        id_tarea=payload.id_tarea,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/services/inscripcion_service.py", line 671, in crear_tarea
+    id_curso_num = self._postgres_academico.obtener_id_curso(
+        id_campus=int(materia.id_campus),
+        clave_materia=materia.clave,
+    )
+  File "/home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/repositories/academic_postgres.py", line 86, in obtener_id_curso
+    raise ValueError("No existe un curso persistido para la materia y campus indicados.")
+ValueError: No existe un curso persistido para la materia y campus indicados.
+
+The above exception was the direct cause of the following exception:
+
+    def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
+        with TestClient(app) as client:
+            login_alumno = client.post(
+                "/api/v1/auth/login",
+                json={"correo_institucional": "al000001@edu.uaa.mx", "password": "Cuenta2026!"},
+            )
+            login_docente = client.post(
+                "/api/v1/auth/login",
+                json={
+                    "correo_institucional": "administrativo.001@edu.uaa.mx",
+                    "password": "Cuenta2026!",
+                },
+            )
+            assert login_alumno.status_code == 200
+            assert login_docente.status_code == 200
+            headers_alumno = {"Authorization": f"Bearer {login_alumno.json()['access_token']}"}
+            headers_docente = {"Authorization": f"Bearer {login_docente.json()['access_token']}"}
+    
+            tareas = client.get("/api/v1/academico/tareas", headers=headers_alumno)
+            assert tareas.status_code == 200
+            assert tareas.json()[0]["id_tarea"] == "TAR-001"
+    
+            prohibida = client.post(
+                "/api/v1/academico/tareas",
+                headers=headers_alumno,
+                json={
+                    "materia_clave": "ISC-601",
+                    "titulo": "No permitida",
+                    "fecha_limite": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
+                    "ponderacion": 10,
+                },
+            )
+            assert prohibida.status_code == 403
+    
+>           creada = client.post(
+                "/api/v1/academico/tareas",
+                headers=headers_docente,
+                json={
+                    "materia_clave": "ISC-601",
+                    "titulo": "Tarea desde API",
+                    "descripcion": "Integracion",
+                    "fecha_limite": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
+                    "ponderacion": 10,
+                },
+            )
+
+tests/test_tareas_horarios_api.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.13/site-packages/httpx/_client.py:1144: in post
+    return self.request(
+.venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+.venv/lib/python3.13/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/httpx/_client.py:928: in send
+    raise exc
+.venv/lib/python3.13/site-packages/httpx/_client.py:922: in send
+    response.read()
+.venv/lib/python3.13/site-packages/httpx/_models.py:881: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/httpx/_models.py:897: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/httpx/_models.py:951: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/httpx/_client.py:153: in __iter__
+    for chunk in self._stream:
+                 ^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+.venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/applications.py:1224: in __call__
+    await super().__call__(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+.venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+.venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:203: in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.py:107: in telemetria_mongo_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:179: in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:149: in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+.venv/lib/python3.13/site-packages/starlette/middleware/cors.py:91: in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+.venv/lib/python3.13/site-packages/starlette/middleware/cors.py:149: in simple_response
+    await self.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:203: in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/core/sharding.py:159: in dispatch
+    return await call_next(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:179: in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+.venv/lib/python3.13/site-packages/starlette/middleware/base.py:149: in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+.venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+.venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+.venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:2930: in app
+    await route.handle(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:1917: in handle
+    await self.original_router.handle(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:3016: in handle
+    await included_router._handle_selected(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:1946: in _handle_selected
+    await original_route.handle(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:1374: in handle
+    await effective_context.app(scope, receive, send)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:176: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+.venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+.venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+.venv/lib/python3.13/site-packages/fastapi/routing.py:162: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/fastapi/routing.py:763: in app
+    raw_response = await run_endpoint_function(
+.venv/lib/python3.13/site-packages/fastapi/routing.py:384: in run_endpoint_function
+    return await run_in_threadpool(
+.venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+src/api/routers/academico.py:261: in crear_tarea
+    return service.crear_tarea(
+src/services/inscripcion_service.py:671: in crear_tarea
+    id_curso_num = self._postgres_academico.obtener_id_curso(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <src.repositories.academic_postgres.AcademicPostgresRepository object at 0x7f2fbb9d9770>
+
+    def obtener_id_curso(self, *, id_campus: int, clave_materia: str) -> int:
+        """Obtiene el id_curso persistido correspondiente a la clave y campus."""
+        sql = "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1"
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(sql, (id_campus, clave_materia))
+            row = cursor.fetchone()
+        if row is None:
+>           raise ValueError("No existe un curso persistido para la materia y campus indicados.")
+E           ValueError: No existe un curso persistido para la materia y campus indicados.
+
+src/repositories/academic_postgres.py:86: ValueError
+=============================== warnings summary ===============================
+src/main.py:85: 1 warning
+tests/test_api_endpoints.py: 1 warning
+tests/test_auth_jwt.py: 18 warnings
+tests/test_qa_e2e_resilience_issue_32.py: 3 warnings
+  /home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/src/main.py:85: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @application.on_event("shutdown")
+
+.venv/lib/python3.13/site-packages/fastapi/applications.py:5039: 1 warning
+tests/test_api_endpoints.py: 1 warning
+tests/test_auth_jwt.py: 18 warnings
+tests/test_qa_e2e_resilience_issue_32.py: 3 warnings
+  /home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/applications.py:5039: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+.venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /home/deriker/Documents/proyecto final/esimma-killer.worktrees/greeting-in-spanish/backend/.venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.5-final-0 ________________
+
+Name                                        Stmts   Miss  Cover   Missing
+-------------------------------------------------------------------------
+src/__init__.py                                 2      0   100%
+src/api/__init__.py                             0      0   100%
+src/api/dependencies.py                        23      0   100%
+src/api/routers/__init__.py                     6      0   100%
+src/api/routers/academico.py                   88     11    88%   101-102, 147-148, 168-169, 175, 218, 283-284, 303
+src/api/routers/analitica.py                   40      0   100%
+src/api/routers/auth.py                        58      1    98%   53
+src/api/routers/health.py                      47      8    83%   43, 48-49, 55, 61-64
+src/api/routers/informacion.py                 17      0   100%
+src/api/routers/pagos.py                       18      0   100%
+src/api/schemas.py                            183      0   100%
+src/core/__init__.py                            3      0   100%
+src/core/config.py                             32      0   100%
+src/core/database_mongo.py                    259     79    69%   82-87, 102-112, 137, 296-309, 318-335, 376-379, 403-406, 418-423, 432, 434-441, 451-459, 464-482, 503-506
+src/core/devops_topology.py                    84      8    90%   41, 55, 185-189, 208-210
+src/core/sharding.py                          104      3    97%   149-150, 186
+src/domain/__init__.py                          7      0   100%
+src/domain/academico.py                       243     18    93%   34, 47, 58, 67, 74, 87, 113, 173, 204, 249, 252, 291, 324, 326, 347, 357, 362, 428
+src/domain/enums.py                            28      0   100%
+src/domain/exceptions.py                       44      3    93%   125-127
+src/domain/finanzas.py                         75      3    96%   40, 52, 77
+src/domain/mongo_schemas.py                    56      6    89%   198, 203, 208, 215, 230, 271
+src/domain/personas.py                        238     13    95%   12, 77, 110, 179, 188, 285, 294, 308, 386, 392, 401, 410, 425
+src/main.py                                    63      3    95%   120, 122, 170
+src/repositories/__init__.py                    0      0   100%
+src/repositories/academic_postgres.py          46      9    80%   56-72, 87, 98-105, 170
+src/repositories/postgres.py                   20      0   100%
+src/security/__init__.py                        0      0   100%
+src/security/auth.py                           30      0   100%
+src/security/models.py                         10      0   100%
+src/security/rate_limit.py                     36      0   100%
+src/security/rbac.py                           37      4    89%   26, 33-34, 40
+src/security/store.py                          43     36    16%   14-56, 68-77, 81-92
+src/services/__init__.py                        7      0   100%
+src/services/inscripcion_service.py           294     51    83%   233, 263, 436-438, 591-597, 602-614, 643, 653, 675-697, 706-716, 733-774
+src/services/matplotlib_report_service.py     215      2    99%   526, 542
+src/services/mongo_aggregation_service.py     188     41    78%   196-205, 248-271, 346-360, 369, 428-438
+src/services/pago_service.py                   77      0   100%
+src/services/pandas_analytics_service.py      159      8    95%   45-46, 62-63, 164, 189-190, 209
+src/services/synthetic_data_generator.py      288     17    94%   279, 407, 443, 445, 740, 773-797, 801
+-------------------------------------------------------------------------
+TOTAL                                        3168    324    90%
+Coverage HTML written to dir htmlcov
+Required test coverage of 60% reached. Total coverage: 89.77%
+=========================== short test summary info ============================
+FAILED tests/test_devops_tls_topology.py::test_auditoria_completa_infraestructura_distribuida_tls
+FAILED tests/test_tareas_horarios_api.py::test_publicar_entregar_y_calificar_entrega
+FAILED tests/test_tareas_horarios_api.py::test_endpoints_reales_respetan_rbac_y_contrato
+====== 3 failed, 102 passed, 3 skipped, 47 warnings in 494.57s (0:08:14) =======

@@ -1,0 +1,16 @@
+PRUEBAS DE INGENIERÍA DE DATOS
+
+Replicación
+Se verificó streaming entre PostgreSQL Central y réplica local.
+Se realizaron partición de red y resync posterior.
+
+Respaldos y restauración
+Evidencia disponible: pruebas-postgres/esimma_central.backup.
+Se realizó respaldo/restore temporal en las pruebas históricas.
+
+Bases externas
+PostgreSQL: Central y Sur locales.
+MongoDB: Atlas externo.
+
+Nota
+Los resultados históricos deben acompañarse de las capturas o registros generados durante la ejecución.

@@ -1,0 +1,74 @@
+[
+  {
+    "tipo": "puntualidad",
+    "formato": "json",
+    "status": 200,
+    "content_type": "application/json",
+    "bytes": 820,
+    "path": "docs/pruebas/mongodb/puntualidad.json"
+  },
+  {
+    "tipo": "puntualidad",
+    "formato": "svg",
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "bytes": 14341,
+    "path": "docs/pruebas/mongodb/puntualidad.svg"
+  },
+  {
+    "tipo": "puntualidad",
+    "formato": "png",
+    "status": 200,
+    "content_type": "image/png",
+    "bytes": 78684,
+    "path": "docs/pruebas/mongodb/puntualidad.png"
+  },
+  {
+    "tipo": "carga-academica",
+    "formato": "json",
+    "status": 200,
+    "content_type": "application/json",
+    "bytes": 2217,
+    "path": "docs/pruebas/mongodb/carga-academica.json"
+  },
+  {
+    "tipo": "carga-academica",
+    "formato": "svg",
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "bytes": 20862,
+    "path": "docs/pruebas/mongodb/carga-academica.svg"
+  },
+  {
+    "tipo": "carga-academica",
+    "formato": "png",
+    "status": 200,
+    "content_type": "image/png",
+    "bytes": 130854,
+    "path": "docs/pruebas/mongodb/carga-academica.png"
+  },
+  {
+    "tipo": "trafico-horario",
+    "formato": "json",
+    "status": 200,
+    "content_type": "application/json",
+    "bytes": 4985,
+    "path": "docs/pruebas/mongodb/trafico-horario.json"
+  },
+  {
+    "tipo": "trafico-horario",
+    "formato": "svg",
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "bytes": 25678,
+    "path": "docs/pruebas/mongodb/trafico-horario.svg"
+  },
+  {
+    "tipo": "trafico-horario",
+    "formato": "png",
+    "status": 200,
+    "content_type": "image/png",
+    "bytes": 127066,
+    "path": "docs/pruebas/mongodb/trafico-horario.png"
+  }
+]
