@@ -1,6 +1,7 @@
 // Entidad de dominio que representa una sesion autenticada en LumenUAA
 class UsuarioSesion {
   final String? idUsuario;
+  final String? matricula;
   final String? nombreCompleto;
   final String correoInstitucional;
   final String rolBackend;
@@ -11,6 +12,7 @@ class UsuarioSesion {
 
   const UsuarioSesion({
     this.idUsuario,
+    this.matricula,
     this.nombreCompleto,
     required this.correoInstitucional,
     required this.rolBackend,
@@ -58,6 +60,7 @@ class UsuarioSesion {
   }) {
     return UsuarioSesion(
       idUsuario: idUsuario,
+      matricula: matricula,
       nombreCompleto: nombreCompleto,
       correoInstitucional: correoInstitucional,
       rolBackend: rolBackend,
@@ -72,6 +75,7 @@ class UsuarioSesion {
   UsuarioSesion copiarConNombre(String nuevoNombre) {
     return UsuarioSesion(
       idUsuario: idUsuario,
+      matricula: matricula,
       nombreCompleto: nuevoNombre,
       correoInstitucional: correoInstitucional,
       rolBackend: rolBackend,

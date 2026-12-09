@@ -68,6 +68,99 @@ class AcademicPostgresRepository:
                     )
         return resultado
 
+    def listar_tareas_reales(self) -> list[dict[str, Any]]:
+        """Carga tareas reales desde ambos shards."""
+        resultado: list[dict[str, Any]] = []
+        for id_campus in (1, 2):
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT t.id_tarea, c.clave_materia, t.titulo, t.descripcion,
+                           t.fecha_limite, t.ponderacion
+                    FROM tareas t
+                    JOIN cursos c ON c.id_campus=t.id_campus AND c.id_curso=t.id_curso
+                    WHERE t.id_campus=%s
+                    ORDER BY t.id_tarea
+                    """,
+                    (id_campus,),
+                )
+                for row in cursor.fetchall():
+                    resultado.append(
+                        {
+                            "id_tarea": str(row[0]),
+                            "clave_materia": str(row[1]),
+                            "titulo": str(row[2]),
+                            "descripcion": str(row[3] or ""),
+                            "fecha_limite": row[4],
+                            "ponderacion": float(row[5]),
+                            "id_campus": id_campus,
+                        }
+                    )
+        return resultado
+
+    def listar_entregas_reales(self) -> list[dict[str, Any]]:
+        """Carga entregas reales desde ambos shards."""
+        resultado: list[dict[str, Any]] = []
+        for id_campus in (1, 2):
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT e.id_entrega, e.id_tarea, a.matricula, e.archivo_url,
+                           e.hash_sha256, e.estado_entrega, e.calificacion,
+                           e.retroalimentacion, e.fecha_entrega
+                    FROM entregas e
+                    JOIN alumnos a ON a.id_campus=e.id_campus AND a.id_alumno=e.id_alumno
+                    WHERE e.id_campus=%s
+                    ORDER BY e.id_entrega
+                    """,
+                    (id_campus,),
+                )
+                for row in cursor.fetchall():
+                    resultado.append(
+                        {
+                            "id_entrega": str(row[0]),
+                            "id_tarea": str(row[1]),
+                            "matricula": str(row[2]),
+                            "archivo_url": str(row[3] or ""),
+                            "hash_sha256": str(row[4]),
+                            "estado_entrega": str(row[5]),
+                            "calificacion": row[6],
+                            "retroalimentacion": str(row[7] or ""),
+                            "fecha_entrega": row[8],
+                            "id_campus": id_campus,
+                        }
+                    )
+        return resultado
+
+    def listar_inscripciones_reales(self) -> list[dict[str, Any]]:
+        """Carga inscripciones reales desde ambos shards."""
+        resultado: list[dict[str, Any]] = []
+        for id_campus in (1, 2):
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT i.id_inscripcion, a.matricula, c.clave_materia,
+                           i.fecha_inscripcion
+                    FROM inscripciones i
+                    JOIN alumnos a ON a.id_campus=i.id_campus AND a.id_alumno=i.id_alumno
+                    JOIN cursos c ON c.id_campus=i.id_campus AND c.id_curso=i.id_curso
+                    WHERE i.id_campus=%s
+                    ORDER BY i.id_inscripcion
+                    """,
+                    (id_campus,),
+                )
+                for row in cursor.fetchall():
+                    resultado.append(
+                        {
+                            "id_inscripcion": str(row[0]),
+                            "matricula": str(row[1]),
+                            "clave_materia": str(row[2]),
+                            "fecha_inscripcion": row[3],
+                            "id_campus": id_campus,
+                        }
+                    )
+        return resultado
+
     def registrar_materia(
         self,
         *,
@@ -143,6 +236,60 @@ class AcademicPostgresRepository:
         if row is None:
             raise ValueError("El curso solicitado no existe en PostgreSQL.")
         return int(row[0])
+
+    def obtener_id_usuario_por_matricula(self, *, id_campus: int, matricula: str) -> int:
+        """Obtiene el id_usuario real asociado a una matricula."""
+        valor = matricula.strip().upper()
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT u.id_usuario
+                FROM usuarios u
+                JOIN alumnos a ON a.id_usuario=u.id_usuario AND a.id_campus=%s
+                WHERE UPPER(a.matricula)=%s OR u.id_usuario::text=%s
+                LIMIT 1
+                """,
+                (id_campus, valor, matricula.strip()),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            raise ValueError(f"Alumno con identificador '{matricula}' no fue encontrado.")
+        return int(row[0])
+
+    def obtener_id_alumno(self, *, id_campus: int, matricula: str) -> int:
+        """Obtiene el id_alumno real por matricula o id de usuario."""
+        valor = matricula.strip().upper()
+        with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id_alumno FROM alumnos
+                WHERE id_campus=%s
+                  AND (UPPER(matricula)=%s OR id_usuario::text=%s)
+                LIMIT 1
+                """,
+                (id_campus, valor, matricula.strip()),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            raise ValueError(f"Alumno con identificador '{matricula}' no fue encontrado.")
+        return int(row[0])
+
+    def obtener_id_tarea(self, *, id_campus: int, id_tarea: str) -> int:
+        """Obtiene el id_tarea numérico persistido."""
+        texto = id_tarea.strip()
+        try:
+            id_numeric = int(texto)
+        except ValueError:
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id_tarea FROM tareas WHERE id_campus=%s AND id_tarea::text=%s LIMIT 1",
+                    (id_campus, texto),
+                )
+                row = cursor.fetchone()
+            if row is not None:
+                return int(row[0])
+            return abs(hash(texto)) % 2_000_000_000
+        return id_numeric
 
     def registrar_calificacion_entrega(
         self,

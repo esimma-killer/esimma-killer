@@ -150,23 +150,19 @@ class PagoService:
             ) from exc
         else:
             nuevo_pago.aprobar()
-            id_usuario = int(alumno_matricula[-6:]) if alumno_matricula[-6:].isdigit() else 1000000
+            id_usuario = self._postgres_academico.obtener_id_usuario_por_matricula(
+                id_campus=id_campus,
+                matricula=alumno_matricula,
+            )
             id_pago = abs(hash(nuevo_pago.folio)) % 2_000_000_000
-            try:
-                self._postgres_academico.procesar_pago(
-                    id_campus=id_campus,
-                    id_pago=id_pago,
-                    id_usuario=id_usuario,
-                    concepto=nuevo_pago.concepto,
-                    monto=nuevo_pago.monto,
-                    aprobado=True,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Pago simulado no persistido en PostgreSQL: folio=%s error=%s",
-                    nuevo_pago.folio,
-                    exc,
-                )
+            self._postgres_academico.procesar_pago(
+                id_campus=id_campus,
+                id_pago=id_pago,
+                id_usuario=id_usuario,
+                concepto=nuevo_pago.concepto,
+                monto=nuevo_pago.monto,
+                aprobado=True,
+            )
             self._pagos[nuevo_pago.folio] = nuevo_pago
             resultado_auditoria = "EXITO"
             detalle_auditoria = f"Pago {nuevo_pago.folio} aprobado por ${nuevo_pago.monto:.2f} MXN."
