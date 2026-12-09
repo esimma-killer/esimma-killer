@@ -14,15 +14,19 @@ bool esCorreoInstitucionalAprobado(String valor) {
   }
 
   final bool alumno = RegExp(r'^al\d{6}$').hasMatch(local);
-  final bool docente = RegExp(r'^docente\d{5}$').hasMatch(local);
+  final bool docente =
+      RegExp(r'^docente\d{5}$').hasMatch(local) ||
+      RegExp(r'^dc\d{6}$').hasMatch(local);
   final bool personal = RegExp(r'^[a-z]+(\.[a-z]+)+$').hasMatch(local);
+  final bool coordinador =
+      local == 'coordinador' ||
+      RegExp(r'^coordinador\d{6}$').hasMatch(local);
   final bool casosDemo = <String>{
     'alumno.central',
     'profesor.central',
-    'coordinador',
   }.contains(local);
 
-  return alumno || docente || personal || casosDemo;
+  return alumno || docente || personal || coordinador || casosDemo;
 }
 
 // Desafio temporal de verificacion en dos pasos simulado con Microsoft Authenticator
