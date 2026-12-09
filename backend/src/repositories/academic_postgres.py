@@ -12,6 +12,62 @@ class AcademicPostgresRepository:
     def __init__(self, postgres: PostgresRepository) -> None:
         self._postgres = postgres
 
+    def listar_materias_cursos(self) -> list[dict[str, Any]]:
+        """Carga materias y cursos reales desde ambos shards PostgreSQL."""
+        resultado: list[dict[str, Any]] = []
+        for id_campus in (1, 2):
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT m.clave_materia, m.nombre_materia, m.departamento,
+                           c.id_curso, c.periodo_semestral, c.cupo_maximo
+                    FROM materias m
+                    JOIN cursos c ON c.clave_materia=m.clave_materia
+                    WHERE c.id_campus=%s
+                    ORDER BY m.clave_materia
+                    """,
+                    (id_campus,),
+                )
+                for row in cursor.fetchall():
+                    resultado.append(
+                        {
+                            "clave_materia": str(row[0]),
+                            "nombre_materia": str(row[1]),
+                            "departamento": str(row[2]),
+                            "id_curso": int(row[3]),
+                            "periodo_semestral": str(row[4]),
+                            "cupo_maximo": int(row[5]),
+                            "id_campus": id_campus,
+                        }
+                    )
+        return resultado
+
+    def listar_alumnos_reales(self) -> list[dict[str, Any]]:
+        """Carga alumnos reales desde ambos shards PostgreSQL."""
+        resultado: list[dict[str, Any]] = []
+        for id_campus in (1, 2):
+            with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT matricula, nombre_completo, carrera, semestre
+                    FROM alumnos
+                    WHERE id_campus=%s
+                    ORDER BY matricula
+                    """,
+                    (id_campus,),
+                )
+                for row in cursor.fetchall():
+                    resultado.append(
+                        {
+                            "matricula": str(row[0]),
+                            "nombre_completo": str(row[1]),
+                            "carrera": str(row[2]),
+                            "semestre": int(row[3]),
+                            "id_campus": id_campus,
+                        }
+                    )
+        return resultado
+
     def registrar_materia(
         self,
         *,
@@ -77,75 +133,16 @@ class AcademicPostgresRepository:
         }
 
     def obtener_id_curso(self, *, id_campus: int, clave_materia: str) -> int:
-        """Obtiene el curso persistido o lo crea cuando aún no existe."""
+        """Obtiene únicamente un curso existente, sin crear datos académicos."""
         with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
             cursor.execute(
                 "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1",
                 (id_campus, clave_materia),
             )
             row = cursor.fetchone()
-            if row is not None:
-                return int(row[0])
-
-            cursor.execute(
-                "SELECT COALESCE(MAX(id_curso), 0) + 1 FROM cursos WHERE id_campus=%s",
-                (id_campus,),
-            )
-            id_curso_row = cursor.fetchone()
-            if id_curso_row is None:
-                raise ValueError("No se pudo generar el identificador del curso.")
-            id_curso = int(id_curso_row[0])
-            cursor.execute(
-                """
-                SELECT id_profesor
-                FROM profesores_publico
-                WHERE id_campus=%s
-                ORDER BY id_profesor
-                LIMIT 1
-                """,
-                (id_campus,),
-            )
-            profesor = cursor.fetchone()
-            if profesor is None:
-                raise ValueError("No existe un profesor para crear el curso persistido.")
-            id_profesor = int(profesor[0])
-            cursor.execute(
-                "SELECT clave_materia FROM materias WHERE clave_materia=%s LIMIT 1",
-                (clave_materia,),
-            )
-            materia = cursor.fetchone()
-            if materia is None:
-                cursor.execute(
-                    """
-                    INSERT INTO materias
-                        (clave_materia, nombre_materia, departamento)
-                    VALUES
-                        (%s, %s, 'Sistemas de Informacion')
-                    ON CONFLICT (clave_materia) DO NOTHING
-                    """,
-                    (clave_materia, clave_materia),
-                )
-            cursor.execute(
-                """
-                INSERT INTO cursos
-                    (id_campus, id_curso, clave_materia, id_profesor,
-                     periodo_semestral, cupo_maximo)
-                VALUES
-                    (%s, %s, %s, %s, '2026-2', 30)
-                ON CONFLICT (id_campus, id_curso) DO NOTHING
-                """,
-                (id_campus, id_curso, clave_materia, id_profesor),
-            )
-            cursor.execute(
-                "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1",
-                (id_campus, clave_materia),
-            )
-            creado = cursor.fetchone()
-            if creado is None:
-                raise ValueError(
-                    "No se pudo persistir el curso para la materia y campus indicados."
-                )
-            return int(creado[0])
+        if row is None:
+            raise ValueError("El curso solicitado no existe en PostgreSQL.")
+        return int(row[0])
 
     def registrar_calificacion_entrega(
         self,

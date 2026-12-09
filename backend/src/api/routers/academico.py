@@ -176,11 +176,13 @@ def crear_inscripcion(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Un alumno solo puede inscribirse a si mismo.",
         )
+    id_campus = usuario.id_campus if usuario is not None else None
     return service.inscribir_alumno(
         folio=payload.folio,
         alumno_matricula=payload.alumno_matricula,
         materia_clave=payload.materia_clave,
         periodo=payload.periodo,
+        id_campus=id_campus,
     )
 
 

@@ -40,6 +40,49 @@ class InscripcionService:
 
         if cargar_semilla:
             self._inicializar_datos_sinteticos()
+        else:
+            try:
+                self._cargar_datos_reales_desde_postgres()
+            except psycopg.Error:
+                # Produccion mantiene la operacion sin semilla si el shard no esta disponible.
+                pass
+
+    def _cargar_datos_reales_desde_postgres(self) -> None:
+        """Carga exclusivamente alumnos y materias existentes en PostgreSQL."""
+        for alumno_row in self._postgres_academico.listar_alumnos_reales():
+            nombre_completo = str(alumno_row["nombre_completo"])
+            partes = nombre_completo.split(maxsplit=1)
+            nombre = partes[0] if partes else "Alumno"
+            apellidos = partes[1] if len(partes) > 1 else "Institucional"
+            matricula_real = str(alumno_row["matricula"])
+            curp_sintetica = ("SX" + matricula_real.upper().replace("AL", "AL")).replace("-", "")
+            curp_sintetica = (curp_sintetica + "00000000000000")[:18]
+            alumno = Alumno(
+                nombre=nombre,
+                apellidos=apellidos,
+                curp=curp_sintetica,
+                email=f"{str(alumno_row['matricula']).lower()}@edu.uaa.mx",
+                matricula=matricula_real,
+                id_campus=CampusUAA(int(alumno_row["id_campus"])),
+                carrera=str(alumno_row["carrera"]),
+                semestre=int(alumno_row["semestre"]),
+            )
+            clave_compuesta = f"{int(alumno_row['id_campus'])}:{alumno.matricula.upper()}"
+            self._alumnos[clave_compuesta] = alumno
+
+        for materia_row in self._postgres_academico.listar_materias_cursos():
+            nombre = str(materia_row["nombre_materia"]).strip()
+            if not nombre or any(ch.isdigit() for ch in nombre):
+                continue
+            materia = Materia(
+                clave=str(materia_row["clave_materia"]),
+                nombre=nombre,
+                creditos=8,
+                cupo_maximo=int(materia_row["cupo_maximo"]),
+                id_campus=CampusUAA(int(materia_row["id_campus"])),
+                periodo_semestral=str(materia_row["periodo_semestral"]),
+            )
+            self._materias[materia.clave.upper()] = materia
 
     def _inicializar_datos_sinteticos(self) -> None:
         """Carga datos sinteticos iniciales para Campus Central (1) y Campus Sur (2)."""
@@ -239,11 +282,19 @@ class InscripcionService:
             self._alumnos[alumno.matricula] = alumno
             return alumno
 
-    def obtener_alumno(self, matricula: str) -> Alumno:
-        """Busca un alumno por su matricula o lanza RecursoNoEncontradoError."""
+    def obtener_alumno(self, matricula: str, id_campus: int | None = None) -> Alumno:
+        """Busca un alumno por matricula y, si se conoce, por su campus real."""
         clave = matricula.strip().upper()
         with self._lock:
-            alumno = self._alumnos.get(clave)
+            if id_campus is not None:
+                alumno = self._alumnos.get(f"{int(id_campus)}:{clave}")
+            else:
+                coincidencias = [
+                    value
+                    for key, value in self._alumnos.items()
+                    if key.upper().endswith(":" + clave)
+                ]
+                alumno = coincidencias[0] if len(coincidencias) == 1 else None
         if not alumno:
             raise RecursoNoEncontradoError(recurso="Alumno", identificador=clave)
         return alumno
@@ -316,6 +367,7 @@ class InscripcionService:
         materia_clave: str,
         periodo: str = "2026-2",
         ip_origen: str = "127.0.0.1",
+        id_campus: int | None = None,
     ) -> dict[str, Any]:
         """Procesa una inscripcion atomica con lock y estructura try-except-else-finally."""
         with self._lock:
@@ -325,6 +377,7 @@ class InscripcionService:
                 materia_clave=materia_clave,
                 periodo=periodo,
                 ip_origen=ip_origen,
+                id_campus=id_campus,
             )
 
     def _inscribir_alumno_atomico(
@@ -334,6 +387,7 @@ class InscripcionService:
         materia_clave: str,
         periodo: str = "2026-2",
         ip_origen: str = "127.0.0.1",
+        id_campus: int | None = None,
     ) -> dict[str, Any]:
         """Ejecuta validaciones y actualizacion de cupo de forma serializada bajo lock."""
         llave_operacion = f"{alumno_matricula.strip().upper()}:{materia_clave.strip().upper()}"
@@ -357,7 +411,7 @@ class InscripcionService:
                     motivo="FOLIO_DUPLICADO",
                 )
 
-            alumno = self.obtener_alumno(alumno_matricula)
+            alumno = self.obtener_alumno(alumno_matricula, id_campus=id_campus)
             campus_detectado = int(alumno.id_campus)
             materia = self.obtener_materia(materia_clave)
 
