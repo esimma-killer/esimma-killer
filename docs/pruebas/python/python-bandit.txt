@@ -1,4 +1,0 @@
-[tester]	WARNING	nosec encountered (B608), but no failed test on file src/services/synthetic_data_generator.py:467
-[tester]	WARNING	nosec encountered (B608), but no failed test on file src/services/synthetic_data_generator.py:467
-[tester]	WARNING	nosec encountered (B608), but no failed test on file src/services/synthetic_data_generator.py:467
-[tester]	WARNING	nosec encountered (B608), but no failed test on file src/services/synthetic_data_generator.py:467

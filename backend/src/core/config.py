@@ -35,7 +35,7 @@ class Settings:
     app_version: str = field(default_factory=lambda: os.getenv("APP_VERSION", "0.2.0"))
     environment: str = field(default_factory=lambda: os.getenv("ENVIRONMENT", "development"))
     debug: bool = field(
-        default_factory=lambda: os.getenv("DEBUG", "true").lower() in {"1", "true", "yes"}
+        default_factory=lambda: os.getenv("DEBUG", "false").lower() in {"1", "true", "yes"}
     )
     api_v1_prefix: str = field(default_factory=lambda: os.getenv("API_V1_PREFIX", "/api/v1"))
     cors_origins: list[str] = field(

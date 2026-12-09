@@ -1,6 +1,0 @@
-NAME                                   IMAGE                         COMMAND                  SERVICE                    CREATED       STATUS                 PORTS
-esimma-dist-api                        esimma-killer-api:0.4.0-tls   "uvicorn src.main:ap…"   api                        2 hours ago   Up 2 hours (healthy)   8000/tcp
-esimma-dist-nginx-tls                  nginx:1.27-alpine             "/docker-entrypoint.…"   nginx-tls-gateway          6 hours ago   Up 2 hours (healthy)   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp, 0.0.0.0:8443->443/tcp, [::]:8443->443/tcp
-esimma-dist-postgres-central           postgres:17-alpine            "sh -c 'mkdir -p /va…"   postgres-central           7 hours ago   Up 2 hours (healthy)   5432/tcp
-esimma-dist-postgres-central-replica   postgres:17-alpine            "/bin/bash /usr/loca…"   postgres-central-replica   2 hours ago   Up 2 hours (healthy)   5432/tcp
-esimma-dist-postgres-sur-remoto        postgres:17-alpine            "sh -c 'mkdir -p /va…"   postgres-sur-remoto        7 hours ago   Up 2 hours (healthy)   5432/tcp

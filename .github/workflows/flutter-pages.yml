@@ -37,7 +37,7 @@ jobs:
         run: >-
           flutter build web --release
           --base-href="/esimma-killer/"
-          --dart-define=API_BASE_URL="https://lamps-dsl-parliamentary-nodes.trycloudflare.com/api/v1"
+          --dart-define=API_BASE_URL="https://deriker.tail73a499.ts.net/api/v1"
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

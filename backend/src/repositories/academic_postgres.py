@@ -77,14 +77,75 @@ class AcademicPostgresRepository:
         }
 
     def obtener_id_curso(self, *, id_campus: int, clave_materia: str) -> int:
-        """Obtiene el id_curso persistido correspondiente a la clave y campus."""
-        sql = "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1"
+        """Obtiene el curso persistido o lo crea cuando aún no existe."""
         with self._postgres.transaction(id_campus) as connection, connection.cursor() as cursor:
-            cursor.execute(sql, (id_campus, clave_materia))
+            cursor.execute(
+                "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1",
+                (id_campus, clave_materia),
+            )
             row = cursor.fetchone()
-        if row is None:
-            raise ValueError("No existe un curso persistido para la materia y campus indicados.")
-        return int(row[0])
+            if row is not None:
+                return int(row[0])
+
+            cursor.execute(
+                "SELECT COALESCE(MAX(id_curso), 0) + 1 FROM cursos WHERE id_campus=%s",
+                (id_campus,),
+            )
+            id_curso_row = cursor.fetchone()
+            if id_curso_row is None:
+                raise ValueError("No se pudo generar el identificador del curso.")
+            id_curso = int(id_curso_row[0])
+            cursor.execute(
+                """
+                SELECT id_profesor
+                FROM profesores_publico
+                WHERE id_campus=%s
+                ORDER BY id_profesor
+                LIMIT 1
+                """,
+                (id_campus,),
+            )
+            profesor = cursor.fetchone()
+            if profesor is None:
+                raise ValueError("No existe un profesor para crear el curso persistido.")
+            id_profesor = int(profesor[0])
+            cursor.execute(
+                "SELECT clave_materia FROM materias WHERE clave_materia=%s LIMIT 1",
+                (clave_materia,),
+            )
+            materia = cursor.fetchone()
+            if materia is None:
+                cursor.execute(
+                    """
+                    INSERT INTO materias
+                        (clave_materia, nombre_materia, departamento)
+                    VALUES
+                        (%s, %s, 'Sistemas de Informacion')
+                    ON CONFLICT (clave_materia) DO NOTHING
+                    """,
+                    (clave_materia, clave_materia),
+                )
+            cursor.execute(
+                """
+                INSERT INTO cursos
+                    (id_campus, id_curso, clave_materia, id_profesor,
+                     periodo_semestral, cupo_maximo)
+                VALUES
+                    (%s, %s, %s, %s, '2026-2', 30)
+                ON CONFLICT (id_campus, id_curso) DO NOTHING
+                """,
+                (id_campus, id_curso, clave_materia, id_profesor),
+            )
+            cursor.execute(
+                "SELECT id_curso FROM cursos WHERE id_campus=%s AND clave_materia=%s LIMIT 1",
+                (id_campus, clave_materia),
+            )
+            creado = cursor.fetchone()
+            if creado is None:
+                raise ValueError(
+                    "No se pudo persistir el curso para la materia y campus indicados."
+                )
+            return int(creado[0])
 
     def registrar_calificacion_entrega(
         self,

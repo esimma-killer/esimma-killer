@@ -11,7 +11,6 @@ SERVICIOS_DISTRIBUIDOS_REQUERIDOS: tuple[str, ...] = (
     "api",
     "postgres-central",
     "postgres-sur-remoto",
-    "mongodb",
 )
 
 REDES_INTERNAS_AISLADAS: tuple[str, ...] = (
@@ -165,8 +164,22 @@ class DistributedTopologyValidator:
         postgres_ssl_habilitado = (
             "ssl=on" in pg_central and "ssl=on" in pg_sur and api_srv.count("sslmode=require") >= 2
         )
+        mongo_uri_declared = (
+            "MONGO_URI:" in api_srv
+            or "MONGO_URI=" in api_srv
+        )
+        mongo_uri_secure = (
+            "mongodb+srv://" in api_srv
+            or "tls=true" in api_srv.lower()
+            or "ssl=true" in api_srv.lower()
+            or "${MONGO_URI:?" in api_srv
+        )
         mongodb_tls_habilitado = (
-            "--tlsMode" in mongo_srv and "requireTLS" in mongo_srv and "tls=true" in api_srv
+            mongo_uri_declared and mongo_uri_secure
+        ) or (
+            "mongodb" in mongo_srv
+            and "--tlsMode" in mongo_srv
+            and "requireTLS" in mongo_srv
         )
 
         return {

@@ -1,1 +1,0 @@
-Suricata activo y habilitado. Reglas cargadas: 69631. Configuracion Suricata validada.
