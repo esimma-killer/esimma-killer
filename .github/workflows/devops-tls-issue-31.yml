@@ -1,0 +1,48 @@
+name: DevOps Distributed TLS & Failover Verification (Issue #31)
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+      - "devops/**"
+  pull_request:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify-distributed-tls:
+    name: "Distributed TLS 1.3, PostgreSQL SSL & Failover RTO (#31)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Normalizar saltos de linea en scripts DevOps
+        run: |
+          sed -i 's/\r$//' devops/tls/generate_certs.sh
+          sed -i 's/\r$//' devops/firewall/docker_network_policies.sh
+          sed -i 's/\r$//' devops/scripts/verify_tls_and_failover.sh
+          chmod +x devops/tls/generate_certs.sh devops/firewall/docker_network_policies.sh devops/scripts/verify_tls_and_failover.sh
+
+      - name: Validar politicas de firewall en modo dry-run
+        run: bash devops/firewall/docker_network_policies.sh --dry-run
+
+      - name: Generar certificados CA y X.509 (TLS 1.2 / 1.3)
+        run: bash devops/tls/generate_certs.sh
+
+      - name: Compilar y levantar topologia distribuida cifrada
+        run: |
+          docker compose -f docker-compose.distributed.yml build
+          docker compose -f docker-compose.distributed.yml up -d
+
+      - name: Verificar TLS/HTTPS, PostgreSQL ssl=on y recuperacion ante caida (RTO)
+        run: bash devops/scripts/verify_tls_and_failover.sh
+
+      - name: Limpiar contenedores de prueba
+        if: always()
+        run: docker compose -f docker-compose.distributed.yml down -v

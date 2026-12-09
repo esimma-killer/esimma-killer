@@ -1,0 +1,27 @@
+# ==============================================================================
+# Plantilla de Tunel Cifrado WireGuard — Nodo Remoto Campus Sur (id_campus = 2)
+# Issue #31 [EF-DEVOPS] — E-SIIMA Killer (E-SIIMA 3)
+#
+# NOTA DE SEGURIDAD (LFPDPPP / CIA):
+# Este archivo es una plantilla sin llaves reales. Reemplazar los marcadores
+# con llaves generadas mediante `wg genkey | tee privatekey | wg pubkey`.
+# ==============================================================================
+
+# --- Configuracion en el Nodo Remoto VPS (Campus Sur: 10.200.0.2/24) ---
+[Interface]
+Address = 10.200.0.2/24
+ListenPort = 51820
+PrivateKey = <REEMPLAZAR_LLAVE_PRIVADA_NODO_CAMPUS_SUR>
+MTU = 1420
+
+# Reglas de aislamiento: solo permitir puerto PostgreSQL 5432 desde el API Gateway Central
+PostUp = iptables -A INPUT -i wg0 -s 10.200.0.1/32 -p tcp --dport 5432 -j ACCEPT; iptables -A INPUT -i wg0 -p tcp --dport 5432 -j DROP
+PostDown = iptables -D INPUT -i wg0 -s 10.200.0.1/32 -p tcp --dport 5432 -j ACCEPT; iptables -D INPUT -i wg0 -p tcp --dport 5432 -j DROP
+
+# --- Peer: Servidor Principal / API Gateway (Campus Central: 10.200.0.1/32) ---
+[Peer]
+PublicKey = <REEMPLAZAR_LLAVE_PUBLICA_NODO_CAMPUS_CENTRAL>
+PresharedKey = <REEMPLAZAR_LLAVE_PRECOMPARTIDA_WG>
+Endpoint = <IP_PUBLICA_SERVIDOR_CENTRAL>:51820
+AllowedIPs = 10.200.0.1/32
+PersistentKeepalive = 25

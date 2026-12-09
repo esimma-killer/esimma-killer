@@ -3,6 +3,23 @@ node_modules/
 .venv/
 venv/
 __pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Pruebas, cobertura y linters Python
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+backend/data/synthetic/*.csv
+backend/data/synthetic/*.json
+backend/data/synthetic/*.sql
 
 # Archivos de configuración local y variables de entorno
 .env
@@ -20,3 +37,6 @@ dist/
 build/
 out/
 *.log
+ 
+AGENTS.md
+PLAN_PANTALLAS_FRONTEND.md
