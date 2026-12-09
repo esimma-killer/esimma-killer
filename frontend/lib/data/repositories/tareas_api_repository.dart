@@ -11,7 +11,9 @@ class TareasApiRepository implements TareasRepository {
   const TareasApiRepository(this._apiClient);
 
   String _matricula(UsuarioSesion sesion) {
-    return sesion.idUsuario ?? sesion.correoInstitucional;
+    final String matricula = sesion.matricula?.trim() ?? '';
+    if (matricula.isNotEmpty) return matricula;
+    return sesion.correoInstitucional;
   }
 
   List<dynamic> _lista(Object? json) {

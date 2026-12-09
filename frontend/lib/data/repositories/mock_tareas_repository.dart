@@ -393,7 +393,9 @@ class MockTareasRepository implements TareasRepository {
 
   // Identificador local del alumno para el mock
   String _matriculaDe(UsuarioSesion sesion) {
-    return sesion.idUsuario ?? sesion.correoInstitucional;
+    final String matricula = sesion.matricula?.trim() ?? '';
+    if (matricula.isNotEmpty) return matricula;
+    return sesion.correoInstitucional;
   }
 
   // Genera un hash demostrativo de 64 caracteres; no sustituye SHA-256 real

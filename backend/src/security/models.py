@@ -14,3 +14,4 @@ class AuthUser:
     activo: bool = True
     id_campus: int | None = None
     nombre: str = ""
+    matricula: str | None = None

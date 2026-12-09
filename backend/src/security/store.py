@@ -18,7 +18,8 @@ def _buscar_en_shard(
                 SELECT u.id_usuario, u.correo_institucional, u.password_hash,
                        u.rol, u.activo,
                        COALESCE(a.id_campus, p.id_campus) AS id_campus,
-                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre
+                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre,
+                       a.matricula AS matricula
                 FROM usuarios u
                 LEFT JOIN alumnos a ON a.id_usuario=u.id_usuario
                 LEFT JOIN profesores_publico p ON p.id_usuario=u.id_usuario
@@ -34,7 +35,8 @@ def _buscar_en_shard(
                 SELECT u.id_usuario, u.correo_institucional, u.password_hash,
                        u.rol, u.activo,
                        COALESCE(a.id_campus, p.id_campus) AS id_campus,
-                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre
+                       COALESCE(a.nombre_completo, p.nombre_completo, '') AS nombre,
+                       a.matricula AS matricula
                 FROM usuarios u
                 LEFT JOIN alumnos a ON a.id_usuario=u.id_usuario
                 LEFT JOIN profesores_publico p ON p.id_usuario=u.id_usuario
@@ -61,6 +63,7 @@ def _buscar_en_shard(
             "activo": bool(row[4]),
             "id_campus": int(row[5]) if row[5] is not None else None,
             "nombre": nombre,
+            "matricula": str(row[7]) if row[7] is not None else None,
         }
 
 

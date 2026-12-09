@@ -168,6 +168,7 @@ class HttpAuthRepository implements AuthRepository {
       }
 
       final String idUsuario = (meRaw['id_usuario'] ?? '').toString();
+      final String? matricula = (meRaw['matricula'] as String?)?.trim();
       final String? nombreCompleto = (meRaw['nombre'] as String?)?.trim();
       final String correoConfirmado =
           (meRaw['correo_institucional'] as String?)?.trim().toLowerCase() ??
@@ -183,6 +184,7 @@ class HttpAuthRepository implements AuthRepository {
 
       return DesafioMfa(
         idUsuario: idUsuario.isEmpty ? null : idUsuario,
+        matricula: matricula,
         nombreCompleto: (nombreCompleto == null || nombreCompleto.isEmpty)
             ? null
             : nombreCompleto,
@@ -233,6 +235,7 @@ class HttpAuthRepository implements AuthRepository {
 
     final UsuarioSesion sesion = UsuarioSesion(
       idUsuario: desafio.idUsuario,
+      matricula: desafio.matricula,
       nombreCompleto: desafio.nombreCompleto,
       correoInstitucional: desafio.correoInstitucional,
       rolBackend: desafio.rolBackend,

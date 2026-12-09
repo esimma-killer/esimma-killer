@@ -55,9 +55,9 @@ def seed_campus(
         professor_sensitive_rows: list[tuple] = []
 
         for index, professor in enumerate(professors, start=1):
-            user_id = 200000 + (campus_id * 10000) + index
+            user_id = 600001 + ((campus_id - 1) * 100000) + (index - 1)
             professor_id = index
-            correo = f"dc{index:06d}@edu.uaa.mx"
+            correo = f"dc{600001 + ((campus_id - 1) * 100000) + (index - 1):06d}@edu.uaa.mx"
             nombre = f"{professor['nombre']} {professor['apellidos']}"[:120]
             professor_id_map[str(professor["numero_empleado"])] = professor_id
             professor_user_rows.append((user_id, correo, password_hash, "profesor", True))
@@ -91,21 +91,18 @@ def seed_campus(
 
         coordinador_rows: list[tuple] = []
         coordinador_public_count = coordinadores
+        coordinador_offset = 800001 if campus_id == 1 else 800001 + coordinador_public_count
         for index in range(1, coordinador_public_count + 1):
-            user_id = 300000 + (campus_id * 1000) + index
-            correo = f"ad{index:06d}@edu.uaa.mx"
+            user_id = coordinador_offset + index - 1
+            numero_global = (campus_id - 1) * coordinador_public_count + index
+            correo = (
+                "coordinador@edu.uaa.mx"
+                if campus_id == 1 and index == 1
+                else f"coordinador{numero_global:06d}@edu.uaa.mx"
+            )
             coordinador_rows.append((user_id, correo, password_hash, "coordinador", True))
 
-        all_user_rows = [
-            (
-                100000 + (campus_id * 1000) + 3001,
-                "coordinador@edu.uaa.mx",
-                password_hash,
-                "coordinador",
-                True,
-            )
-        ]
-        all_user_rows.extend(coordinador_rows)
+        all_user_rows = coordinador_rows
 
         with conn.cursor() as cur:
             cur.executemany(
@@ -147,7 +144,7 @@ def seed_campus(
                         campus_id,
                         clave,
                         str(materia["periodo_semestral"])[:10],
-                        int(materia["cupo_maximo"]),
+                        300,
                     )
                 )
                 course_ids[clave] = index
@@ -166,11 +163,18 @@ def seed_campus(
         students = [a for a in dataset["alumnos"] if int(a["id_campus"]) == campus_id]
         student_rows: list[tuple] = []
         student_ids: dict[str, tuple[int, int]] = {}
+        global_offset = (
+            0 if campus_id == 1 else sum(1 for a in dataset["alumnos"] if int(a["id_campus"]) == 1)
+        )
         for index, student in enumerate(students, start=1):
-            user_id = 100000 + (campus_id * 10000) + index
-            matricula = f"al{index:06d}@edu.uaa.mx".replace("@edu.uaa.mx", "")
+            global_index = global_offset + index
+            campus_global = 1 if global_index % 2 == 1 else 2
+            if campus_global != campus_id:
+                continue
+            user_id = global_index
+            matricula = f"al{global_index:06d}"
             nombre = f"{student['nombre']} {student['apellidos']}"[:120]
-            student_ids[str(student["matricula"])] = (index, user_id)
+            student_ids[str(student["matricula"])] = (global_index, user_id)
             student_rows.append(
                 (
                     user_id,
@@ -178,7 +182,7 @@ def seed_campus(
                     password_hash,
                     "estudiante",
                     True,
-                    index,
+                    global_index,
                     user_id,
                     campus_id,
                     matricula,
@@ -341,12 +345,18 @@ def main() -> None:
         writer = csv.writer(f)
         writer.writerow(["correo_institucional", "password_temporal", "rol", "id_campus"])
         for i in range(1, args.profesores + 1):
-            writer.writerow([f"dc{i:06d}@edu.uaa.mx", password, "profesor", 1 if i % 2 else 2])
+            campus = 1 if i % 2 else 2
+            user_id = 600001 + (i - 1)
+            writer.writerow([f"dc{user_id:06d}@edu.uaa.mx", password, "profesor", campus])
         for i in range(1, args.alumnos + 1):
-            writer.writerow([f"al{i:06d}@edu.uaa.mx", password, "estudiante", 1 if i % 2 else 2])
-        writer.writerow(["coordinador@edu.uaa.mx", "Coordinador123!", "coordinador", "global"])
-        for i in range(1, args.coordinadores + 1):
-            writer.writerow([f"ad{i:06d}@edu.uaa.mx", password, "coordinador", "global"])
+            campus = 1 if i % 2 else 2
+            writer.writerow([f"al{i:06d}@edu.uaa.mx", password, "estudiante", campus])
+        writer.writerow(["coordinador@edu.uaa.mx", password, "coordinador", "global"])
+        for i in range(1, args.coordinadores):
+            user_id = 800001 + i
+            writer.writerow(
+                [f"coordinador{user_id:06d}@edu.uaa.mx", password, "coordinador", "global"]
+            )
     cuentas_output.chmod(0o600)
 
     generator = SyntheticDataGenerator(seed=42)

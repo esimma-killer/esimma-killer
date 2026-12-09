@@ -58,7 +58,9 @@ class _FinanzasViewState extends State<FinanzasView> {
   }
 
   String get _matriculaUsuario {
-    return widget.sesion.idUsuario ?? widget.sesion.correoInstitucional;
+    final String matricula = widget.sesion.matricula?.trim() ?? '';
+    if (matricula.isNotEmpty) return matricula;
+    return widget.sesion.correoInstitucional;
   }
 
   // Carga el historial de pagos del alumno autenticado

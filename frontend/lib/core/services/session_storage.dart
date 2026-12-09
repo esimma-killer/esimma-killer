@@ -43,6 +43,7 @@ class SharedPreferencesKeyValueStore implements SecureKeyValueStore {
 // Servicio encargado de persistir la sesion JWT y la preferencia de tema sin guardar contrasenas
 class SessionStorage {
   static const String _keyUserId = 'auth_user_id';
+  static const String _keyMatricula = 'auth_matricula';
   static const String _keyNombre = 'auth_nombre';
   static const String _keyEmail = 'auth_email';
   static const String _keyRole = 'auth_role';
@@ -104,6 +105,11 @@ class SessionStorage {
       } else {
         await _store.delete(key: _keyUserId);
       }
+      if (sesion.matricula != null && sesion.matricula!.isNotEmpty) {
+        await _store.write(key: _keyMatricula, value: sesion.matricula!);
+      } else {
+        await _store.delete(key: _keyMatricula);
+      }
       if (sesion.nombreCompleto != null && sesion.nombreCompleto!.isNotEmpty) {
         await _store.write(key: _keyNombre, value: sesion.nombreCompleto!);
       } else {
@@ -154,6 +160,7 @@ class SessionStorage {
     _ultimaSesionExpiro = false;
     try {
       final String? idUsuario = await _store.read(key: _keyUserId);
+      final String? matricula = await _store.read(key: _keyMatricula);
       final String? nombre = await _store.read(key: _keyNombre);
       final String? correo = await _store.read(key: _keyEmail);
       final String? rol = await _store.read(key: _keyRole);
@@ -180,6 +187,7 @@ class SessionStorage {
 
       final UsuarioSesion sesion = UsuarioSesion(
         idUsuario: idUsuario,
+        matricula: matricula,
         nombreCompleto: nombre,
         correoInstitucional: correo,
         rolBackend: rol,
@@ -209,6 +217,7 @@ class SessionStorage {
   Future<void> limpiarSesion() async {
     try {
       await _store.delete(key: _keyUserId);
+      await _store.delete(key: _keyMatricula);
       await _store.delete(key: _keyEmail);
       await _store.delete(key: _keyRole);
       await _store.delete(key: _keyCampus);

@@ -6,7 +6,7 @@ from src.services.matplotlib_report_service import MatplotlibReportService
 from src.services.mongo_aggregation_service import MongoAggregationService
 from src.services.pago_service import PagoService
 
-_inscripcion_service = InscripcionService(cargar_semilla=True)
+_inscripcion_service = InscripcionService(cargar_semilla=False)
 _pago_service = PagoService()
 _mongo_aggregation_service = MongoAggregationService(get_mongo_db())
 _matplotlib_report_service = MatplotlibReportService(_mongo_aggregation_service)
@@ -36,7 +36,7 @@ def reset_services_for_testing() -> None:
     """Reinicia el estado en memoria de los servicios para ejecucion aislada de pruebas."""
     global _inscripcion_service, _pago_service
     global _mongo_aggregation_service, _matplotlib_report_service
-    _inscripcion_service = InscripcionService(cargar_semilla=True)
+    _inscripcion_service = InscripcionService(cargar_semilla=False)
     _pago_service = PagoService()
     db_mongo = reset_mongo_db_for_testing()
     _mongo_aggregation_service = MongoAggregationService(db_mongo)

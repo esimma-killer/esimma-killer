@@ -43,7 +43,9 @@ class _InscripcionesViewState extends State<InscripcionesView> {
 
   // Matricula usada por el backend para identificar al alumno
   String get _matriculaUsuario {
-    return widget.sesion.idUsuario ?? widget.sesion.correoInstitucional;
+    final String matricula = widget.sesion.matricula?.trim() ?? '';
+    if (matricula.isNotEmpty) return matricula;
+    return widget.sesion.correoInstitucional;
   }
 
   // Inscripciones activas del usuario autenticado

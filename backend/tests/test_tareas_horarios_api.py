@@ -22,8 +22,8 @@ from src.services.inscripcion_service import InscripcionService
 
 def _alumno() -> AuthUser:
     return AuthUser(
-        id_usuario="ID345678",
-        correo_institucional="al345678@edu.uaa.mx",
+        id_usuario="al000001",
+        correo_institucional="al000001@edu.uaa.mx",
         password_hash="hash",
         rol="estudiante",
         id_campus=1,
@@ -42,7 +42,7 @@ def _docente() -> AuthUser:
 
 @pytest.fixture
 def servicio() -> InscripcionService:
-    return InscripcionService()
+    return InscripcionService(cargar_semilla=True)
 
 
 def test_listar_tareas_incluye_materia_campus_y_estado_alumno(
@@ -64,7 +64,7 @@ def test_publicar_entregar_y_calificar_entrega(
     futura = datetime.now(UTC) + timedelta(days=3)
     creada = crear_tarea(
         TareaCreateRequest(
-            materia_clave="ISC-601",
+            materia_clave="ISC-0101",
             titulo="Practica de transacciones",
             descripcion="Documenta el commit y rollback.",
             fecha_limite=futura,
@@ -80,7 +80,7 @@ def test_publicar_entregar_y_calificar_entrega(
     entrega = servicio.registrar_entrega_tarea(
         id_entrega="ENT-TEST-001",
         id_tarea=creada["id_tarea"],
-        alumno_matricula="ID345678",
+        alumno_matricula="al000001",
         archivo_url="https://storage.uaa.mx/entrega.pdf",
         contenido_texto="contenido de prueba",
     )
@@ -93,7 +93,7 @@ def test_publicar_entregar_y_calificar_entrega(
 
     entregas = listar_entregas(servicio, _docente(), id_tarea=creada["id_tarea"])
     assert len(entregas) == 1
-    assert entregas[0]["alumno_matricula"] == "ID345678"
+    assert entregas[0]["alumno_matricula"] == "al000001"
     assert entregas[0]["calificacion"] is None
 
     calificada = calificar_entrega(
@@ -124,8 +124,8 @@ def test_listar_calificaciones_finales_por_alumno(
 ) -> None:
     servicio.registrar_calificacion(
         Calificacion(
-            alumno_matricula="ID345678",
-            materia_clave="ISC-601",
+            alumno_matricula="al000001",
+            materia_clave="ISC-0101",
             periodo="2026-2",
             valor_ponderado=8.7,
             retroalimentacion="Cumplio los criterios.",
@@ -173,7 +173,7 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
             "/api/v1/academico/tareas",
             headers=headers_alumno,
             json={
-                "materia_clave": "ISC-601",
+                "materia_clave": "ISC-0101",
                 "titulo": "No permitida",
                 "fecha_limite": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
                 "ponderacion": 10,
@@ -185,7 +185,7 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
             "/api/v1/academico/tareas",
             headers=headers_docente,
             json={
-                "materia_clave": "ISC-601",
+                "materia_clave": "ISC-0101",
                 "titulo": "Tarea desde API",
                 "descripcion": "Integracion",
                 "fecha_limite": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
@@ -204,8 +204,8 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
             headers=headers_alumno,
             json={
                 "folio": "INS-AJENA-1",
-                "alumno_matricula": "ID345678",
-                "materia_clave": "ISC-601",
+                "alumno_matricula": "al000001",
+                "materia_clave": "ISC-0101",
                 "periodo": "2026-2",
             },
         )
@@ -217,7 +217,7 @@ def test_endpoints_reales_respetan_rbac_y_contrato() -> None:
             json={
                 "folio": "INS-PROPIA-1",
                 "alumno_matricula": "al000001",
-                "materia_clave": "ISC-601",
+                "materia_clave": "ISC-0101",
                 "periodo": "2026-2",
             },
         )

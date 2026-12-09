@@ -187,7 +187,7 @@ class EntregaTareaRequest(BaseModel):
     """Solicitud de carga de entrega de tarea con calculo de hash SHA-256."""
 
     id_entrega: str = Field(..., min_length=3, examples=["ENT-2026-001"])
-    id_tarea: str = Field(..., min_length=3, examples=["TAR-001"])
+    id_tarea: str = Field(..., min_length=1, examples=["2", "TAR-001"])
     alumno_matricula: str = Field(..., min_length=3, examples=["ID345678"])
     archivo_url: str = Field(
         default="",
@@ -341,3 +341,4 @@ class AuthUserResponse(BaseModel):
     activo: bool
     id_campus: int | None = None
     nombre: str = ""
+    matricula: str | None = None

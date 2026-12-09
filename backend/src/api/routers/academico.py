@@ -163,7 +163,11 @@ def crear_inscripcion(
     usuario: Annotated[AuthUser | None, Depends(get_current_user)] = None,
 ) -> dict[str, Any]:
     """Ejecuta el servicio de inscripcion validando cupo, campus y prerrequisitos."""
-    matriculas_permitidas = {usuario.id_usuario.strip().upper()} if usuario is not None else set()
+    matriculas_permitidas = set()
+    if usuario is not None:
+        matriculas_permitidas.add(usuario.id_usuario.strip().upper())
+        if usuario.matricula:
+            matriculas_permitidas.add(usuario.matricula.strip().upper())
     if usuario is not None and usuario.rol == "estudiante":
         if usuario.correo_institucional.lower() == "al000001@edu.uaa.mx":
             matriculas_permitidas.update({"1001", "AL000001"})
@@ -176,11 +180,13 @@ def crear_inscripcion(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Un alumno solo puede inscribirse a si mismo.",
         )
+    id_campus = usuario.id_campus if usuario is not None else None
     return service.inscribir_alumno(
         folio=payload.folio,
         alumno_matricula=payload.alumno_matricula,
         materia_clave=payload.materia_clave,
         periodo=payload.periodo,
+        id_campus=id_campus,
     )
 
 
@@ -206,7 +212,11 @@ def registrar_entrega(
     usuario: Annotated[AuthUser | None, Depends(get_current_user)] = None,
 ) -> dict[str, Any]:
     """Registra una entrega verificando integridad SHA-256 y puntualidad (A_TIEMPO/TARDIA)."""
-    matriculas_permitidas = {usuario.id_usuario.strip().upper()} if usuario is not None else set()
+    matriculas_permitidas = set()
+    if usuario is not None:
+        matriculas_permitidas.add(usuario.id_usuario.strip().upper())
+        if usuario.matricula:
+            matriculas_permitidas.add(usuario.matricula.strip().upper())
     if usuario is not None and usuario.rol == "estudiante":
         if usuario.correo_institucional.lower() == "al000001@edu.uaa.mx":
             matriculas_permitidas.update({"1001", "AL000001"})

@@ -8,7 +8,7 @@ import psycopg
 
 from src.core.config import get_settings
 from src.domain.academico import Calificacion, Entrega, Inscripcion, Materia, Tarea
-from src.domain.enums import CampusUAA, EstatusAcademico, RolSistema
+from src.domain.enums import CampusUAA, EstadoInscripcion, EstatusAcademico, RolSistema
 from src.domain.exceptions import (
     DominioError,
     InscripcionInvalidaError,
@@ -40,6 +40,98 @@ class InscripcionService:
 
         if cargar_semilla:
             self._inicializar_datos_sinteticos()
+        else:
+            try:
+                self._cargar_datos_reales_desde_postgres()
+            except psycopg.Error:
+                # Produccion mantiene la operacion sin semilla si el shard no esta disponible.
+                pass
+
+    def _cargar_datos_reales_desde_postgres(self) -> None:
+        """Carga exclusivamente alumnos y materias existentes en PostgreSQL."""
+        for alumno_row in self._postgres_academico.listar_alumnos_reales():
+            nombre_completo = str(alumno_row["nombre_completo"])
+            partes = nombre_completo.split(maxsplit=1)
+            nombre = partes[0] if partes else "Alumno"
+            apellidos = partes[1] if len(partes) > 1 else "Institucional"
+            matricula_real = str(alumno_row["matricula"])
+            curp_sintetica = ("SX" + matricula_real.upper().replace("AL", "AL")).replace("-", "")
+            curp_sintetica = (curp_sintetica + "00000000000000")[:18]
+            alumno = Alumno(
+                nombre=nombre,
+                apellidos=apellidos,
+                curp=curp_sintetica,
+                email=f"{str(alumno_row['matricula']).lower()}@edu.uaa.mx",
+                matricula=matricula_real,
+                id_campus=CampusUAA(int(alumno_row["id_campus"])),
+                carrera=str(alumno_row["carrera"]),
+                semestre=int(alumno_row["semestre"]),
+            )
+            clave_compuesta = f"{int(alumno_row['id_campus'])}:{alumno.matricula.upper()}"
+            self._alumnos[clave_compuesta] = alumno
+
+        for materia_row in self._postgres_academico.listar_materias_cursos():
+            nombre = str(materia_row["nombre_materia"]).strip()
+            if not nombre or any(ch.isdigit() for ch in nombre):
+                continue
+            materia = Materia(
+                clave=str(materia_row["clave_materia"]),
+                nombre=nombre,
+                creditos=8,
+                cupo_maximo=int(materia_row["cupo_maximo"]),
+                id_campus=CampusUAA(int(materia_row["id_campus"])),
+                periodo_semestral=str(materia_row["periodo_semestral"]),
+            )
+            self._materias[materia.clave.upper()] = materia
+
+        for tarea_row in self._postgres_academico.listar_tareas_reales():
+            fecha_limite = tarea_row["fecha_limite"]
+            if not isinstance(fecha_limite, datetime):
+                fecha_limite = datetime.now(UTC)
+            tarea = Tarea(
+                id_tarea=str(tarea_row["id_tarea"]),
+                materia_clave=str(tarea_row["clave_materia"]),
+                titulo=str(tarea_row["titulo"]),
+                descripcion=str(tarea_row["descripcion"]),
+                fecha_limite=fecha_limite,
+                ponderacion=float(tarea_row["ponderacion"]),
+            )
+            self._tareas[tarea.id_tarea] = tarea
+
+        for inscripcion_row in self._postgres_academico.listar_inscripciones_reales():
+            matricula = str(inscripcion_row["matricula"])
+            clave_alumno = f"{int(inscripcion_row['id_campus'])}:{matricula.upper()}"
+            alumno = self._alumnos.get(clave_alumno)
+            materia = self._materias.get(str(inscripcion_row["clave_materia"]).upper())
+            if alumno is None or materia is None:
+                continue
+            inscripcion = Inscripcion(
+                folio=f"INS-{inscripcion_row['id_inscripcion']}",
+                alumno=alumno,
+                materia=materia,
+                periodo="2026-2",
+                fecha_inscripcion=inscripcion_row["fecha_inscripcion"],
+                estado=EstadoInscripcion.CONFIRMADA,
+            )
+            self._inscripciones[inscripcion.folio] = inscripcion
+
+        for entrega_row in self._postgres_academico.listar_entregas_reales():
+            clave_alumno = (
+                f"{int(entrega_row['id_campus'])}:{str(entrega_row['matricula']).upper()}"
+            )
+            alumno = self._alumnos.get(clave_alumno)
+            tarea = self._tareas.get(str(entrega_row["id_tarea"]))
+            if alumno is None or tarea is None:
+                continue
+            entrega = Entrega(
+                id_entrega=str(entrega_row["id_entrega"]),
+                tarea=tarea,
+                alumno_matricula=alumno.matricula,
+                archivo_url=str(entrega_row["archivo_url"]),
+                contenido_bytes=str(entrega_row["hash_sha256"]).encode("utf-8"),
+                fecha_entrega=entrega_row["fecha_entrega"],
+            )
+            self._entregas[entrega.id_entrega] = entrega
 
     def _inicializar_datos_sinteticos(self) -> None:
         """Carga datos sinteticos iniciales para Campus Central (1) y Campus Sur (2)."""
@@ -239,11 +331,19 @@ class InscripcionService:
             self._alumnos[alumno.matricula] = alumno
             return alumno
 
-    def obtener_alumno(self, matricula: str) -> Alumno:
-        """Busca un alumno por su matricula o lanza RecursoNoEncontradoError."""
+    def obtener_alumno(self, matricula: str, id_campus: int | None = None) -> Alumno:
+        """Busca un alumno por matricula y, si se conoce, por su campus real."""
         clave = matricula.strip().upper()
         with self._lock:
-            alumno = self._alumnos.get(clave)
+            if id_campus is not None:
+                alumno = self._alumnos.get(f"{int(id_campus)}:{clave}")
+            else:
+                coincidencias = [
+                    value
+                    for key, value in self._alumnos.items()
+                    if key.upper().endswith(":" + clave)
+                ]
+                alumno = coincidencias[0] if len(coincidencias) == 1 else None
         if not alumno:
             raise RecursoNoEncontradoError(recurso="Alumno", identificador=clave)
         return alumno
@@ -316,6 +416,7 @@ class InscripcionService:
         materia_clave: str,
         periodo: str = "2026-2",
         ip_origen: str = "127.0.0.1",
+        id_campus: int | None = None,
     ) -> dict[str, Any]:
         """Procesa una inscripcion atomica con lock y estructura try-except-else-finally."""
         with self._lock:
@@ -325,6 +426,7 @@ class InscripcionService:
                 materia_clave=materia_clave,
                 periodo=periodo,
                 ip_origen=ip_origen,
+                id_campus=id_campus,
             )
 
     def _inscribir_alumno_atomico(
@@ -334,6 +436,7 @@ class InscripcionService:
         materia_clave: str,
         periodo: str = "2026-2",
         ip_origen: str = "127.0.0.1",
+        id_campus: int | None = None,
     ) -> dict[str, Any]:
         """Ejecuta validaciones y actualizacion de cupo de forma serializada bajo lock."""
         llave_operacion = f"{alumno_matricula.strip().upper()}:{materia_clave.strip().upper()}"
@@ -357,7 +460,7 @@ class InscripcionService:
                     motivo="FOLIO_DUPLICADO",
                 )
 
-            alumno = self.obtener_alumno(alumno_matricula)
+            alumno = self.obtener_alumno(alumno_matricula, id_campus=id_campus)
             campus_detectado = int(alumno.id_campus)
             materia = self.obtener_materia(materia_clave)
 
@@ -442,28 +545,48 @@ class InscripcionService:
                 motivo="DATOS_INVALIDOS",
             ) from exc
         else:
-            materia.incrementar_cupo()
-            nueva_inscripcion.confirmar()
+            id_curso = self._postgres_academico.obtener_id_curso(
+                id_campus=int(nueva_inscripcion.alumno.id_campus),
+                clave_materia=nueva_inscripcion.materia.clave,
+            )
+            id_alumno = self._postgres_academico.obtener_id_alumno(
+                id_campus=int(nueva_inscripcion.alumno.id_campus),
+                matricula=nueva_inscripcion.alumno.matricula,
+            )
             try:
-                sufijo_curso = nueva_inscripcion.materia.clave.split("-")[-1]
-                id_curso = (
-                    int(sufijo_curso)
-                    if sufijo_curso.isdigit()
-                    else abs(hash(nueva_inscripcion.materia.clave)) % 2_000_000_000
-                )
-                id_alumno = (
-                    int(nueva_inscripcion.alumno.matricula[-6:])
-                    if nueva_inscripcion.alumno.matricula[-6:].isdigit()
-                    else abs(hash(nueva_inscripcion.alumno.matricula)) % 2_000_000_000
-                )
                 self._postgres_academico.inscribir(
                     id_campus=int(nueva_inscripcion.alumno.id_campus),
                     id_alumno=id_alumno,
                     id_curso=id_curso,
                     id_inscripcion=abs(hash(nueva_inscripcion.folio)) % 2_000_000_000,
                 )
-            except psycopg.Error:
-                pass
+            except psycopg.Error as exc:
+                mensaje = str(exc).strip()
+                if "duplicate key" in mensaje.lower() or "ya esta inscrito" in mensaje.lower():
+                    raise InscripcionInvalidaError(
+                        mensaje=(
+                            "El alumno ya esta inscrito en esta materia para el "
+                            "periodo seleccionado."
+                        ),
+                        alumno_matricula=nueva_inscripcion.alumno.matricula,
+                        materia_clave=materia.clave,
+                        motivo="INSCRIPCION_DUPLICADA",
+                    ) from exc
+                if "cupo completo" in mensaje.lower():
+                    raise InscripcionInvalidaError(
+                        mensaje=f"La materia '{materia.clave}' no cuenta con cupo disponible.",
+                        alumno_matricula=nueva_inscripcion.alumno.matricula,
+                        materia_clave=materia.clave,
+                        motivo="SIN_CUPO",
+                    ) from exc
+                raise InscripcionInvalidaError(
+                    mensaje="No fue posible persistir la inscripcion en PostgreSQL.",
+                    alumno_matricula=nueva_inscripcion.alumno.matricula,
+                    materia_clave=materia.clave,
+                    motivo="PERSISTENCIA_POSTGRESQL",
+                ) from exc
+            materia.incrementar_cupo()
+            nueva_inscripcion.confirmar()
             self._inscripciones[nueva_inscripcion.folio] = nueva_inscripcion
             resultado_auditoria = "EXITO"
             detalle_auditoria = (
@@ -511,32 +634,29 @@ class InscripcionService:
                 contenido_bytes=contenido_texto.encode("utf-8"),
             )
             try:
-                id_entrega_num = (
-                    int(entrega.id_entrega[-6:])
-                    if entrega.id_entrega[-6:].isdigit()
-                    else abs(hash(entrega.id_entrega)) % 2_000_000_000
-                )
-                id_tarea_num = (
-                    int(entrega.tarea.id_tarea[-6:])
-                    if entrega.tarea.id_tarea[-6:].isdigit()
-                    else abs(hash(entrega.tarea.id_tarea)) % 2_000_000_000
-                )
-                id_alumno_num = (
-                    int(entrega.alumno_matricula[-6:])
-                    if entrega.alumno_matricula[-6:].isdigit()
-                    else abs(hash(entrega.alumno_matricula)) % 2_000_000_000
-                )
-                self._postgres_academico.registrar_entrega(
+                id_entrega_num = int(entrega.id_entrega)
+            except ValueError:
+                id_entrega_num = abs(hash(entrega.id_entrega)) % 2_000_000_000
+            try:
+                id_tarea_num = int(entrega.tarea.id_tarea)
+            except ValueError:
+                id_tarea_num = self._postgres_academico.obtener_id_tarea(
                     id_campus=int(alumno.id_campus),
-                    id_entrega=id_entrega_num,
-                    id_tarea=id_tarea_num,
-                    id_alumno=id_alumno_num,
-                    archivo_url=entrega.archivo_url,
-                    hash_sha256=entrega.hash_sha256,
-                    estado_entrega=entrega.estado_entrega.value,
+                    id_tarea=entrega.tarea.id_tarea,
                 )
-            except psycopg.Error:
-                pass
+            id_alumno_num = self._postgres_academico.obtener_id_alumno(
+                id_campus=int(alumno.id_campus),
+                matricula=entrega.alumno_matricula,
+            )
+            self._postgres_academico.registrar_entrega(
+                id_campus=int(alumno.id_campus),
+                id_entrega=id_entrega_num,
+                id_tarea=id_tarea_num,
+                id_alumno=id_alumno_num,
+                archivo_url=entrega.archivo_url,
+                hash_sha256=entrega.hash_sha256,
+                estado_entrega=entrega.estado_entrega.value,
+            )
             self._entregas[entrega.id_entrega] = entrega
             self._logs_actividad.append(
                 {
